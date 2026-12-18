@@ -1,4 +1,6 @@
-﻿; Instalator Windows dla Thor 230 (Inno Setup 6.3+ / 7).
+﻿; Instalator Windows dla Thor 230 (Inno Setup 6.5+ / 7).
+; Pliki języków są w lang\ (z Inno Setup 7.2, rumuński nieoficjalny), żeby instalator
+; miał wszystkie 15 języków niezależnie od wersji Inno Setup zainstalowanej na komputerze budującym.
 ;
 ; Budowanie (robi to GitHub Actions, patrz .github/workflows/build.yml):
 ;   iscc /DAppVersion=1.1.0 /DArch=x86_64 /DSourceDir=..\..\thor230-windows-x86_64 /O..\.. thor230.iss
@@ -33,7 +35,6 @@
 #define AppName "Thor 230"
 #define AppExe "thor-gui.exe"
 #define AppUrl "https://github.com/Made47/thor230"
-#define LangDir AddBackslash(CompilerPath) + "Languages\"
 
 [Setup]
 ; Stały identyfikator - nie zmieniać (po nim Windows rozpoznaje aktualizację tej samej aplikacji).
@@ -77,55 +78,45 @@ english.AddToPath=Add thorctl (command line) to PATH
 english.OtherTasks=Other options:
 english.InstallingVC=Installing Microsoft Visual C++ Runtime…
 
-#if FileExists(LangDir + "Polish.isl")
 [Languages]
-Name: "polish"; MessagesFile: "compiler:Languages\Polish.isl"
+Name: "polish"; MessagesFile: "lang\Polish.isl"
 [CustomMessages]
 polish.AutoStart=Uruchamiaj Thor 230 razem z Windows (w zasobniku)
 polish.AddToPath=Dodaj thorctl (wiersz poleceń) do zmiennej PATH
 polish.OtherTasks=Inne opcje:
 polish.InstallingVC=Instalowanie Microsoft Visual C++ Runtime…
-#endif
 
-#if FileExists(LangDir + "Czech.isl")
 [Languages]
-Name: "czech"; MessagesFile: "compiler:Languages\Czech.isl"
+Name: "czech"; MessagesFile: "lang\Czech.isl"
 [CustomMessages]
 czech.AutoStart=Spouštět Thor 230 s Windows (v oznamovací oblasti)
 czech.AddToPath=Přidat thorctl (příkazový řádek) do proměnné PATH
 czech.OtherTasks=Další možnosti:
 czech.InstallingVC=Instalace Microsoft Visual C++ Runtime…
-#endif
 
-#if FileExists(LangDir + "Slovak.isl")
 [Languages]
-Name: "slovak"; MessagesFile: "compiler:Languages\Slovak.isl"
+Name: "slovak"; MessagesFile: "lang\Slovak.isl"
 [CustomMessages]
 slovak.AutoStart=Spúšťať Thor 230 s Windows (v oblasti oznámení)
 slovak.AddToPath=Pridať thorctl (príkazový riadok) do premennej PATH
 slovak.OtherTasks=Ďalšie možnosti:
 slovak.InstallingVC=Inštalácia Microsoft Visual C++ Runtime…
-#endif
 
-#if FileExists(LangDir + "Ukrainian.isl")
 [Languages]
-Name: "ukrainian"; MessagesFile: "compiler:Languages\Ukrainian.isl"
+Name: "ukrainian"; MessagesFile: "lang\Ukrainian.isl"
 [CustomMessages]
 ukrainian.AutoStart=Запускати Thor 230 разом із Windows (у системному лотку)
 ukrainian.AddToPath=Додати thorctl (командний рядок) до змінної PATH
 ukrainian.OtherTasks=Інші параметри:
 ukrainian.InstallingVC=Встановлення Microsoft Visual C++ Runtime…
-#endif
 
-#if FileExists(LangDir + "Russian.isl")
 [Languages]
-Name: "russian"; MessagesFile: "compiler:Languages\Russian.isl"
+Name: "russian"; MessagesFile: "lang\Russian.isl"
 [CustomMessages]
 russian.AutoStart=Запускать Thor 230 вместе с Windows (в системном трее)
 russian.AddToPath=Добавить thorctl (командная строка) в переменную PATH
 russian.OtherTasks=Другие параметры:
 russian.InstallingVC=Установка Microsoft Visual C++ Runtime…
-#endif
 
 [Languages]
 Name: "romanian"; MessagesFile: "lang\Romanian.isl"
@@ -135,85 +126,69 @@ romanian.AddToPath=Adaugă thorctl (linia de comandă) în variabila PATH
 romanian.OtherTasks=Alte opțiuni:
 romanian.InstallingVC=Se instalează Microsoft Visual C++ Runtime…
 
-#if FileExists(LangDir + "Hungarian.isl")
 [Languages]
-Name: "hungarian"; MessagesFile: "compiler:Languages\Hungarian.isl"
+Name: "hungarian"; MessagesFile: "lang\Hungarian.isl"
 [CustomMessages]
 hungarian.AutoStart=Thor 230 indítása a Windowszal (a tálcán)
 hungarian.AddToPath=A thorctl (parancssor) hozzáadása a PATH változóhoz
 hungarian.OtherTasks=Egyéb beállítások:
 hungarian.InstallingVC=Microsoft Visual C++ Runtime telepítése…
-#endif
 
-#if FileExists(LangDir + "Lithuanian.isl")
 [Languages]
-Name: "lithuanian"; MessagesFile: "compiler:Languages\Lithuanian.isl"
+Name: "lithuanian"; MessagesFile: "lang\Lithuanian.isl"
 [CustomMessages]
 lithuanian.AutoStart=Paleisti Thor 230 kartu su Windows (sistemos dėkle)
 lithuanian.AddToPath=Įtraukti thorctl (komandų eilutė) į PATH kintamąjį
 lithuanian.OtherTasks=Kitos parinktys:
 lithuanian.InstallingVC=Diegiama Microsoft Visual C++ Runtime…
-#endif
 
-#if FileExists(LangDir + "Bulgarian.isl")
 [Languages]
-Name: "bulgarian"; MessagesFile: "compiler:Languages\Bulgarian.isl"
+Name: "bulgarian"; MessagesFile: "lang\Bulgarian.isl"
 [CustomMessages]
 bulgarian.AutoStart=Стартирай Thor 230 заедно с Windows (в системната лента)
 bulgarian.AddToPath=Добави thorctl (команден ред) към променливата PATH
 bulgarian.OtherTasks=Други опции:
 bulgarian.InstallingVC=Инсталиране на Microsoft Visual C++ Runtime…
-#endif
 
-#if FileExists(LangDir + "Dutch.isl")
 [Languages]
-Name: "dutch"; MessagesFile: "compiler:Languages\Dutch.isl"
+Name: "dutch"; MessagesFile: "lang\Dutch.isl"
 [CustomMessages]
 dutch.AutoStart=Thor 230 starten met Windows (in het systeemvak)
 dutch.AddToPath=thorctl (opdrachtregel) toevoegen aan PATH
 dutch.OtherTasks=Overige opties:
 dutch.InstallingVC=Microsoft Visual C++ Runtime installeren…
-#endif
 
-#if FileExists(LangDir + "Portuguese.isl")
 [Languages]
-Name: "portuguese"; MessagesFile: "compiler:Languages\Portuguese.isl"
+Name: "portuguese"; MessagesFile: "lang\Portuguese.isl"
 [CustomMessages]
 portuguese.AutoStart=Iniciar o Thor 230 com o Windows (na área de notificação)
 portuguese.AddToPath=Adicionar o thorctl (linha de comandos) ao PATH
 portuguese.OtherTasks=Outras opções:
 portuguese.InstallingVC=A instalar o Microsoft Visual C++ Runtime…
-#endif
 
-#if FileExists(LangDir + "German.isl")
 [Languages]
-Name: "german"; MessagesFile: "compiler:Languages\German.isl"
+Name: "german"; MessagesFile: "lang\German.isl"
 [CustomMessages]
 german.AutoStart=Thor 230 mit Windows starten (im Infobereich)
 german.AddToPath=thorctl (Befehlszeile) zu PATH hinzufügen
 german.OtherTasks=Weitere Optionen:
 german.InstallingVC=Microsoft Visual C++ Runtime wird installiert…
-#endif
 
-#if FileExists(LangDir + "French.isl")
 [Languages]
-Name: "french"; MessagesFile: "compiler:Languages\French.isl"
+Name: "french"; MessagesFile: "lang\French.isl"
 [CustomMessages]
 french.AutoStart=Démarrer Thor 230 avec Windows (dans la zone de notification)
 french.AddToPath=Ajouter thorctl (ligne de commande) au PATH
 french.OtherTasks=Autres options :
 french.InstallingVC=Installation de Microsoft Visual C++ Runtime…
-#endif
 
-#if FileExists(LangDir + "Spanish.isl")
 [Languages]
-Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"
+Name: "spanish"; MessagesFile: "lang\Spanish.isl"
 [CustomMessages]
 spanish.AutoStart=Iniciar Thor 230 con Windows (en la bandeja del sistema)
 spanish.AddToPath=Añadir thorctl (línea de comandos) al PATH
 spanish.OtherTasks=Otras opciones:
 spanish.InstallingVC=Instalando Microsoft Visual C++ Runtime…
-#endif
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
