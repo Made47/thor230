@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Thor 230 – podświetlenie
+Name[en]=Thor 230 – lighting
+Comment=Podświetlenie klawiatury Genesis Thor 230 TKL Wireless
+Comment[en]=Lighting control for the Genesis Thor 230 TKL Wireless keyboard
+Exec=thor-gui
+Icon=input-keyboard
+Terminal=false
+Categories=Settings;HardwareSettings;Qt;
+Keywords=keyboard;rgb;genesis;thor;klawiatura;podświetlenie;

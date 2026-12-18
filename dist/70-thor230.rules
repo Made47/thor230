@@ -1,0 +1,2 @@
+# Genesis Thor 230 TKL Wireless - dostęp do interfejsu konfiguracyjnego (hidraw) dla zalogowanego użytkownika
+KERNEL=="hidraw*", ATTRS{idVendor}=="331a", ATTRS{idProduct}=="5023", TAG+="uaccess"

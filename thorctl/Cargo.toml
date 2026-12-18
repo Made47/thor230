@@ -1,0 +1,13 @@
+[package]
+name = "thorctl"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Sterowanie podświetleniem Genesis Thor 230 TKL Wireless z terminala"
+
+[dependencies]
+thor-core = { path = "../thor-core" }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"

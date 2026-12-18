@@ -1,0 +1,142 @@
+# Budowanie thorctl + thor-gui na Linux / Windows / macOS (x86-64 i ARM64).
+# Uruchamia się przy każdym pushu, ręcznie (Actions → Build → Run workflow)
+# oraz przy tagu v* (np. v1.0.0) – wtedy paczki trafiają też do GitHub Release.
+name: Build
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+  QT_VERSION: "6.8.3"
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo test -p thor-core -p thorctl
+
+  linux:
+    needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: ubuntu-24.04,     arch: x86_64 }
+          - { runner: ubuntu-24.04-arm, arch: aarch64 }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Qt 6 z repozytorium Ubuntu
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            qt6-base-dev qt6-base-dev-tools qt6-declarative-dev qt6-declarative-dev-tools \
+            qml6-module-qtquick qml6-module-qtquick-controls qml6-module-qtquick-dialogs \
+            qml6-module-qtquick-layouts qml6-module-qtquick-window qml6-module-qtquick-templates \
+            qml6-module-qtqml-workerscript libgl-dev
+      - run: cargo build --release --locked || cargo build --release
+      - name: Paczka
+        run: |
+          N=thor230-linux-${{ matrix.arch }}
+          mkdir -p $N
+          cp target/release/thorctl target/release/thor-gui $N/
+          cp dist/70-thor230.rules dist/thor-gui.desktop packaging/linux/install-bin.sh README.md $N/
+          mv $N/install-bin.sh $N/install.sh
+          tar czf $N.tar.gz $N
+      - uses: actions/upload-artifact@v4
+        with:
+          name: thor230-linux-${{ matrix.arch }}
+          path: thor230-linux-${{ matrix.arch }}.tar.gz
+
+  windows:
+    needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: windows-2025,    arch: x86_64, qt_host: windows,       qt_arch: win64_msvc2022_64,    experimental: false }
+          # Windows ARM64: natywny Qt dla ARM64 jest nowszy i bywa kapryśny – zadanie eksperymentalne.
+          - { runner: windows-11-arm,  arch: arm64,  qt_host: windows_arm64, qt_arch: win64_msvc2022_arm64, experimental: true }
+    runs-on: ${{ matrix.runner }}
+    continue-on-error: ${{ matrix.experimental }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.QT_VERSION }}
+          host: ${{ matrix.qt_host }}
+          arch: ${{ matrix.qt_arch }}
+          cache: true
+      - run: cargo build --release
+      - name: Paczka (windeployqt)
+        shell: pwsh
+        run: |
+          $N = "thor230-windows-${{ matrix.arch }}"
+          New-Item -ItemType Directory $N | Out-Null
+          Copy-Item target/release/thorctl.exe, target/release/thor-gui.exe, README.md $N/
+          windeployqt --release --qmldir thor-gui/qml --no-translations --no-system-d3d-compiler "$N/thor-gui.exe"
+          Compress-Archive -Path $N -DestinationPath "$N.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: thor230-windows-${{ matrix.arch }}
+          path: thor230-windows-${{ matrix.arch }}.zip
+
+  macos:
+    needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: macos-15-intel, arch: x86_64 }
+          - { runner: macos-15,       arch: arm64 }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.QT_VERSION }}
+          cache: true
+      - run: cargo build --release
+      - name: Pakiet .app + .dmg (macdeployqt)
+        run: |
+          VER=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+          APP="Thor 230.app"
+          mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+          cp target/release/thor-gui target/release/thorctl "$APP/Contents/MacOS/"
+          sed "s/@VERSION@/$VER/g" packaging/macos/Info.plist > "$APP/Contents/Info.plist"
+          macdeployqt "$APP" -qmldir=thor-gui/qml -always-overwrite
+          # podpis ad-hoc (bez konta Apple Developer) – wystarcza, by aplikacja się uruchamiała
+          codesign --force --deep --sign - "$APP"
+          N=thor230-macos-${{ matrix.arch }}
+          mkdir dmg && mv "$APP" dmg/ && ln -s /Applications dmg/Applications && cp README.md dmg/
+          hdiutil create -volname "Thor 230" -srcfolder dmg -ov -format UDZO $N.dmg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: thor230-macos-${{ matrix.arch }}
+          path: thor230-macos-${{ matrix.arch }}.dmg
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [linux, windows, macos]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: out/*
