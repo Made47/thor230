@@ -15,7 +15,7 @@ QtObject {
 
     // numer efektu -> nazwa
     readonly property var effects: ({
-        "0": "OFF",
+        "0": "Wyłączony",
         "1": "Statyczny",
         "2": "Oddychający",
         "3": "Neonowy",

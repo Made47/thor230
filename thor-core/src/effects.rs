@@ -19,7 +19,7 @@ const fn e(id: u8, name_pl: &'static str, name_en: &'static str, speed: bool, co
 
 /// 0x0E nie występuje w programie Genesis; po ustawieniu klawiatura nic nie świeci.
 pub const EFFECTS: &[EffectInfo] = &[
-    e(0x00, "OFF", "OFF", false, false, false),
+    e(0x00, "Wyłączony", "OFF", false, false, false),
     e(0x01, "Statyczny", "Static", false, true, true),
     e(0x02, "Oddychający", "Breathing", true, true, true),
     e(0x03, "Neonowy", "Neon", true, false, true),

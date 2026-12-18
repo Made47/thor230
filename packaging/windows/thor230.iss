@@ -3,7 +3,7 @@
 ; miał wszystkie 15 języków niezależnie od wersji Inno Setup zainstalowanej na komputerze budującym.
 ;
 ; Budowanie (robi to GitHub Actions, patrz .github/workflows/build.yml):
-;   iscc /DAppVersion=1.1.0 /DArch=x86_64 /DSourceDir=..\..\thor230-windows-x86_64 /O..\.. thor230.iss
+;   iscc /DAppVersion=1.2.0 /DArch=x86_64 /DSourceDir=..\..\thor230-windows-x86_64 /O..\.. thor230.iss
 ;
 ;   AppVersion - wersja programu (z Cargo.toml)
 ;   Arch       - x86_64 albo arm64
