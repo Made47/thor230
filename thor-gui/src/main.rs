@@ -1,33 +1,31 @@
 //! thor-gui – panel podświetlenia Genesis Thor 230 TKL Wireless (Rust + Qt 6 / QML).
+//!
+//! Opcje: `--minimized` (lub `--hidden`) – start od razu w zasobniku (używa tego autostart).
 
 // Windows: aplikacja okienkowa, bez okna konsoli.
 #![cfg_attr(windows, windows_subsystem = "windows")]
+mod autostart;
 mod bridge;
 mod settings;
 
-use cxx_qt_lib::{QGuiApplication, QQmlApplicationEngine, QString, QUrl};
+extern "C" {
+    /// cpp/app.cpp: QApplication, silnik QML, ikona w zasobniku. Zwraca kod wyjścia.
+    fn thor_gui_run(start_hidden: i32) -> i32;
+}
 
 fn main() {
     #[cfg(unix)]
     if unsafe { libc_geteuid() } == 0 {
         eprintln!("Uruchom GUI bez sudo (dostęp daje reguła udev z TAG+=\"uaccess\").");
     }
+    let hidden = std::env::args().skip(1).any(|a| a == "--minimized" || a == "--hidden");
     // Bez ustawionego stylu Qt Quick Controls użyj Fusion (zgodny z paletą systemu, także ciemną).
     // Plasma ustawia QT_QUICK_CONTROLS_STYLE=org.kde.desktop - wtedy zostaje styl KDE.
     if std::env::var_os("QT_QUICK_CONTROLS_STYLE").is_none() {
         std::env::set_var("QT_QUICK_CONTROLS_STYLE", "Fusion");
     }
-    let mut app = QGuiApplication::new();
-    if let Some(app) = app.as_mut() {
-        app.set_application_name(&QString::from("thor-gui"));
-    }
-    let mut engine = QQmlApplicationEngine::new();
-    if let Some(engine) = engine.as_mut() {
-        engine.load(&QUrl::from("qrc:/qt/qml/pl/thor230/qml/Main.qml"));
-    }
-    if let Some(app) = app.as_mut() {
-        app.exec();
-    }
+    let code = unsafe { thor_gui_run(i32::from(hidden)) };
+    std::process::exit(code);
 }
 
 #[cfg(unix)]

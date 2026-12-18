@@ -21,6 +21,7 @@ pub mod effects;
 pub mod hid;
 pub mod info;
 pub mod keymap;
+pub mod profiles;
 
 use std::fmt;
 use std::fs;
@@ -31,6 +32,7 @@ pub use effects::{effect, EffectInfo, EFFECTS};
 pub use hid::Device;
 pub use info::{device_info, fw_version, DeviceInfo};
 pub use keymap::{resolve_keys, Key, ALIASES, GROUPS, KEYMAP, LAYOUT};
+pub use profiles::Profile;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -243,7 +245,36 @@ pub fn backup(block: &Config) -> Result<PathBuf> {
         n += 1;
     }
     fs::write(&path, block)?;
+    prune_backups(&dir, MAX_BACKUPS);
     Ok(path)
+}
+
+/// Ile kopii bloku konfiguracji trzymać (najstarsze są usuwane).
+pub const MAX_BACKUPS: usize = 50;
+
+fn prune_backups(dir: &Path, keep: usize) {
+    let mut files: Vec<(SystemTime, PathBuf)> = fs::read_dir(dir)
+        .map(|r| r.flatten().collect::<Vec<_>>())
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|e| {
+            let n = e.file_name().to_string_lossy().into_owned();
+            n.starts_with("backup-") && n.ends_with(".bin")
+        })
+        .filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path())))
+        .collect();
+    if files.len() <= keep {
+        return;
+    }
+    files.sort();
+    for (_, p) in &files[..files.len() - keep] {
+        let _ = fs::remove_file(p);
+    }
+}
+
+/// Czy klawiatura jest podłączona kablem (bez otwierania urządzenia - tanie, do odpytywania co kilka sekund).
+pub fn cable_connected() -> bool {
+    device_info().iter().any(|d| d.is_cable)
 }
 
 pub fn load_backup(path: &Path) -> Result<Config> {

@@ -17,8 +17,16 @@ and comes with a graphical interface (GUI) and a command-line tool (`thorctl`).
 
 - **16 lighting effects** (Static, Breathing, Neon, Sine Wave, Snake, Radar…) with adjustable
   brightness, speed and color (single color or rainbow)
-- **Custom mode**: a separate color for every key, pick keys with the mouse on a keyboard drawing,
-  ready-made groups (WASD, arrows, F1–F12, digits…), save and load layouts
+- **Custom mode**: a separate color for every key, painted with the mouse on a keyboard drawing –
+  brush, rectangle, gradient and replace-color tools, undo/redo (Ctrl+Z / Ctrl+Y), ready-made groups
+  (WASD, arrows, F1–F12, digits…), save and load layouts
+- **Profiles**: save the current lighting under a name and switch with one click – in the window,
+  from the tray icon or with `thorctl profile apply NAME`
+- **System tray and autostart**: the program can live in the tray, start with the system and apply
+  a chosen profile whenever the keyboard is plugged in
+- **Update check**: a notice when a new version is published on GitHub (can be turned off)
+- **JSON output** in `thorctl` (`--json`) for scripts, status bars and home automation
+- **OpenRGB**: a native controller for [OpenRGB](openrgb/README.md) is included
 - **Device information**: model, firmware version, connection type
 - **15 languages**: Polish, English, Czech, Slovak, Ukrainian, Russian, Romanian, Hungarian,
   Lithuanian, Bulgarian, Dutch, Portuguese, German, French and Spanish (system language by default)
@@ -77,7 +85,7 @@ The prebuilt package needs Qt 6 from your distribution:
 | Distribution | Command |
 |---|---|
 | Fedora | `sudo dnf install qt6-qtbase qt6-qtdeclarative` |
-| Ubuntu 24.04+ / Debian 12+ | `sudo apt install qml6-module-qtquick-controls qml6-module-qtquick-layouts qml6-module-qtquick-dialogs qml6-module-qtquick-window qml6-module-qtquick-templates qml6-module-qtqml-workerscript` |
+| Ubuntu 24.04+ / Debian 12+ | `sudo apt install qml6-module-qtquick-controls qml6-module-qtquick-layouts qml6-module-qtquick-dialogs qml6-module-qtquick-window qml6-module-qtquick-templates qml6-module-qtqml-workerscript libqt6widgets6 libqt6network6` |
 | Arch / Manjaro / EndeavourOS | `sudo pacman -S qt6-base qt6-declarative` |
 
 Then:
@@ -194,9 +202,42 @@ Start **Thor 230 – lighting** from the application menu (Linux), `thor-gui.exe
 or **Thor 230** in Applications (macOS). Tabs:
 
 - **Effect** – choose an effect, brightness, speed and color, then *Apply*
-- **Custom (per-key)** – select keys on the drawing, pick a color, *Apply*
+- **Custom (per-key)** – paint the keys, then *Apply*. Tools:
+  - *Brush* – click or drag over keys
+  - *Rectangle* – drag a rectangle, keys inside get the brush color
+  - *Gradient* – drag a line, keys get a blend from the brush color to *Color 2*
+  - *Replace color* – click a key, its color changes to the brush color on the whole keyboard
+  - right click picks the color of a key; *Undo* / *Redo* (Ctrl+Z / Ctrl+Y)
+- **Profiles** – *Save current as…* stores what the keyboard shows now (effect with its settings, or
+  the colors of all keys in Custom mode); double-click or *Apply* to switch, plus rename and delete
 - **Device information** – model, firmware version, connection
-- **Settings** – application language
+- **Settings** – language, system tray, autostart, profile to apply when the keyboard is connected,
+  update check
+
+#### System tray and autostart
+
+With the tray icon enabled (default), closing the window keeps the program running in the tray.
+Click the icon to open the window; its menu lists your profiles, *Turn lighting off* and *Quit*.
+*Start with the system* adds the program to autostart (it starts hidden in the tray):
+
+| System | Autostart entry |
+|---|---|
+| Linux | `~/.config/autostart/thor-gui.desktop` (KDE, GNOME, XFCE, …) |
+| Windows | `Thor230` value in `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` |
+| macOS | `~/Library/LaunchAgents/pl.thor230.gui.plist` |
+
+You can also start it hidden yourself: `thor-gui --minimized`. Starting the program a second time
+only brings up the window of the one already running. On GNOME the tray icon needs the
+*AppIndicator* extension (Ubuntu ships it; on Fedora with GNOME install it). KDE Plasma works out of the box.
+
+*When the keyboard is connected, apply profile* re-applies a profile (or the last used one) every
+time the keyboard is plugged in with the cable – and at program start if it is already connected.
+
+#### Update check
+
+At most once a day the program asks the GitHub API for the number of the latest release
+(`api.github.com/repos/Made47/thor230/releases/latest`) and shows a bar with a *Download* button if
+there is a newer version. Nothing else is sent. Turn it off in *Settings → Updates*.
 
 ### Command line (`thorctl`)
 
@@ -208,9 +249,16 @@ thorctl effect NAME|NO [--brightness 0-4] [--speed 0-4] [--color RRGGBB | --mult
 thorctl perkey fill RRGGBB               all keys in one color
 thorctl perkey set A=ff0000 wasd=00ff00  selected keys or groups
 thorctl keys                             key and group names
+thorctl profile list                     saved profiles (* = last used)
+thorctl profile show NAME                profile settings
+thorctl profile save NAME                save the current keyboard state as a profile
+thorctl profile apply NAME               send a profile to the keyboard
+thorctl profile rename OLD NEW
+thorctl profile delete NAME
 thorctl restore FILE                     restore settings from a backup
 thorctl map                              (Linux only, for developers) key mapping
 --dry-run                                show what would be sent, change nothing
+--json                                   machine-readable output (errors: {"error": "…"}, exit code 1)
 ```
 
 Examples:
@@ -219,9 +267,20 @@ thorctl effect static --color 00ff00 --brightness 4        # green lighting
 thorctl effect breathing --multicolor --speed 2            # rainbow breathing
 thorctl perkey set all=000000 wasd=ff0000 arrows=0000ff    # only WASD red and arrows blue
 thorctl effect off                                         # lighting off
+thorctl profile save Gaming && thorctl profile apply Gaming  # profiles
+thorctl status --json | jq -r .effect_name                 # current effect for a status bar
 ```
+
 Effect names can be given in English or Polish (with or without Polish characters) and shortened
 (`breath`, `snake`).
+
+`--json` works with `info`, `status`, `effects`, `keys`, `profile …`, `effect`, `perkey` and `restore`.
+After a change the output contains the state `before` and `after` and the path of the `backup`.
+Profiles are plain JSON files, so you can also edit them by hand:
+```json
+{ "name": "Gaming", "effect": 21, "keys": { "W": "ff0000", "A": "ff0000", "S": "ff0000", "D": "ff0000" } }
+{ "name": "Work", "effect": 2, "brightness": 2, "speed": 1, "color": "00b7ff" }
+```
 
 ---
 
@@ -257,8 +316,9 @@ and the output of `thorctl info`.
 | Windows | `%APPDATA%\thorctl\` |
 | macOS | `~/Library/Application Support/thorctl/` |
 
-Files: `backup-*.bin` – backups of the keyboard settings taken before each change, `colors_0a.bin` –
-effect colors, `perkey.json` – last Custom layout, `gui.json` – selected language.
+Files: `backup-*.bin` – backups of the keyboard settings taken before each change (the newest 50 are
+kept), `colors_0a.bin` – effect colors, `perkey.json` – last Custom layout, `profiles/*.json` –
+profiles (`profiles/active` – the last used one), `gui.json` – GUI settings.
 
 ---
 
@@ -270,7 +330,8 @@ effect colors, `perkey.json` – last Custom layout, `gui.json` – selected lan
 |---|---|
 | `thor-core` | library: USB protocol, effects, colors, key map, device information |
 | `thorctl` | command-line tool |
-| `thor-gui` | Qt 6 / QML GUI using [cxx-qt](https://github.com/KDAB/cxx-qt) |
+| `thor-gui` | Qt 6 / QML GUI using [cxx-qt](https://github.com/KDAB/cxx-qt); `cpp/app.cpp` starts the app (tray icon, single instance) |
+| `openrgb` | native [OpenRGB](openrgb/README.md) controller (C++) and its protocol test |
 | `dist`, `packaging` | udev rule, menu shortcut, Linux/macOS packaging files |
 | `.github/workflows/build.yml` | automatic builds for 6 platforms |
 
@@ -280,10 +341,12 @@ on Windows and macOS.
 ### Tests
 
 ```bash
-cargo test -p thor-core
+cargo test -p thor-core -p thorctl
+bash openrgb/tests/run.sh
 ```
-The tests compare, byte for byte, the frames generated by the program with frames recorded from the
-official Genesis app (switching 19 effects, color, multicolor mode, per-key colors).
+The tests compare, byte for byte, the frames generated by the program – and by the OpenRGB controller –
+with frames recorded from the official Genesis app (switching 19 effects, color, multicolor mode,
+per-key colors). They also cover profiles and backup rotation.
 
 ### Adding a language
 
@@ -301,8 +364,8 @@ Missing translations fall back to English.
 
 Change `version` in the top-level `Cargo.toml`, then:
 ```bash
-git commit -am "Version 1.0.1"
-git tag v1.0.1
+git commit -am "Version 1.1.1"
+git tag v1.1.1
 git push && git push --tags
 ```
 GitHub Actions builds packages for all systems and adds them to Releases.

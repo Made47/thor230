@@ -531,15 +531,17 @@ dependencies = [
 
 [[package]]
 name = "thor-core"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "hidapi",
  "libc",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
 name = "thor-gui"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "cxx",
  "cxx-qt",
@@ -552,9 +554,10 @@ dependencies = [
 
 [[package]]
 name = "thorctl"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "libc",
+ "serde_json",
  "thor-core",
 ]
 

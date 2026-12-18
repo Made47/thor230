@@ -18,8 +18,16 @@ i ma wersję z oknem (GUI) oraz z wiersza poleceń (`thorctl`).
 
 - **16 efektów** podświetlenia (Statyczny, Oddychający, Neonowy, Fala sinusoidalna, Wąż, Radar…)
   z regulacją jasności, szybkości i koloru (jeden kolor albo tęcza)
-- **Tryb Własny**: osobny kolor dla każdego klawisza, wybór klawiszy myszką na rysunku klawiatury,
-  gotowe grupy (WASD, strzałki, F1–F12, cyfry…), zapisywanie i wczytywanie układów
+- **Tryb Własny**: osobny kolor dla każdego klawisza, malowanie myszką na rysunku klawiatury –
+  pędzel, prostokąt, gradient i zamiana koloru, cofnij/ponów (Ctrl+Z / Ctrl+Y), gotowe grupy
+  (WASD, strzałki, F1–F12, cyfry…), zapisywanie i wczytywanie układów
+- **Profile**: zapisz bieżące podświetlenie pod nazwą i przełączaj jednym kliknięciem – w oknie,
+  z ikony w zasobniku albo poleceniem `thorctl profile apply NAZWA`
+- **Zasobnik systemowy i autostart**: program może działać w zasobniku, uruchamiać się razem
+  z systemem i stosować wybrany profil po każdym podłączeniu klawiatury
+- **Sprawdzanie aktualizacji**: informacja o nowej wersji opublikowanej na GitHubie (można wyłączyć)
+- **Wyjście JSON** w `thorctl` (`--json`) – do skryptów, pasków stanu i automatyki domowej
+- **OpenRGB**: w zestawie natywny kontroler dla [OpenRGB](openrgb/README.md)
 - **Informacje o urządzeniu**: model, wersja firmware, sposób podłączenia
 - **15 języków**: polski, angielski, czeski, słowacki, ukraiński, rosyjski, rumuński, węgierski,
   litewski, bułgarski, niderlandzki, portugalski, niemiecki, francuski i hiszpański
@@ -79,7 +87,7 @@ Gotowa paczka potrzebuje biblioteki Qt 6 z Twojej dystrybucji:
 | Dystrybucja | Polecenie |
 |---|---|
 | Fedora | `sudo dnf install qt6-qtbase qt6-qtdeclarative` |
-| Ubuntu 24.04+ / Debian 12+ | `sudo apt install qml6-module-qtquick-controls qml6-module-qtquick-layouts qml6-module-qtquick-dialogs qml6-module-qtquick-window qml6-module-qtquick-templates qml6-module-qtqml-workerscript` |
+| Ubuntu 24.04+ / Debian 12+ | `sudo apt install qml6-module-qtquick-controls qml6-module-qtquick-layouts qml6-module-qtquick-dialogs qml6-module-qtquick-window qml6-module-qtquick-templates qml6-module-qtqml-workerscript libqt6widgets6 libqt6network6` |
 | Arch / Manjaro / EndeavourOS | `sudo pacman -S qt6-base qt6-declarative` |
 
 Potem:
@@ -195,9 +203,44 @@ Uruchom **Thor 230 – podświetlenie** z menu aplikacji (Linux), `thor-gui.exe`
 albo **Thor 230** z Aplikacji (macOS). Zakładki:
 
 - **Efekt** – wybór efektu, jasności, szybkości i koloru, przycisk *Zastosuj*
-- **Własny (per-key)** – zaznacz klawisze na rysunku, wybierz kolor, *Zastosuj*
+- **Własny (per-key)** – pomaluj klawisze i kliknij *Zastosuj*. Narzędzia:
+  - *Pędzel* – kliknij lub przeciągnij po klawiszach
+  - *Prostokąt* – przeciągnij prostokąt, klawisze w środku dostaną kolor pędzla
+  - *Gradient* – przeciągnij linię, klawisze dostaną przejście od koloru pędzla do *Koloru 2*
+  - *Zamień kolor* – kliknij klawisz, jego kolor zmieni się na kolor pędzla na całej klawiaturze
+  - prawy przycisk pobiera kolor z klawisza; *Cofnij* / *Ponów* (Ctrl+Z / Ctrl+Y)
+- **Profile** – *Zapisz bieżący jako…* zapamiętuje to, co klawiatura pokazuje teraz (efekt z jego
+  ustawieniami albo kolory wszystkich klawiszy w trybie Własnym); dwuklik lub *Zastosuj* przełącza,
+  można też zmieniać nazwy i usuwać profile
 - **Informacje o urządzeniu** – model, wersja firmware, połączenie
-- **Ustawienia** – język programu
+- **Ustawienia** – język, zasobnik systemowy, autostart, profil stosowany po podłączeniu klawiatury,
+  sprawdzanie aktualizacji
+
+#### Zasobnik systemowy i autostart
+
+Gdy ikona w zasobniku jest włączona (domyślnie), zamknięcie okna nie kończy programu – działa on dalej
+w zasobniku. Kliknięcie ikony otwiera okno, a jej menu zawiera profile, *Wyłącz podświetlenie*
+i *Zakończ*. *Uruchamiaj razem z systemem* dodaje program do autostartu (startuje schowany w zasobniku):
+
+| System | Wpis autostartu |
+|---|---|
+| Linux | `~/.config/autostart/thor-gui.desktop` (KDE, GNOME, XFCE…) |
+| Windows | wartość `Thor230` w `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` |
+| macOS | `~/Library/LaunchAgents/pl.thor230.gui.plist` |
+
+Schowany w zasobniku program uruchomisz też sam: `thor-gui --minimized`. Ponowne uruchomienie
+programu tylko pokazuje okno już działającej kopii. W GNOME ikona w zasobniku wymaga rozszerzenia
+*AppIndicator* (Ubuntu ma je domyślnie, w Fedorze z GNOME trzeba je doinstalować). KDE Plasma
+obsługuje zasobnik od razu.
+
+*Po podłączeniu klawiatury zastosuj profil* przywraca wybrany profil (albo ostatnio używany) przy
+każdym podłączeniu klawiatury kablem – i przy starcie programu, jeśli klawiatura jest już podłączona.
+
+#### Sprawdzanie aktualizacji
+
+Najwyżej raz dziennie program pyta API GitHuba o numer najnowszego wydania
+(`api.github.com/repos/Made47/thor230/releases/latest`) i gdy jest nowsza wersja, pokazuje pasek
+z przyciskiem *Pobierz*. Nic więcej nie jest wysyłane. Wyłączysz to w *Ustawienia → Aktualizacje*.
 
 ### Wiersz poleceń (`thorctl`)
 
@@ -209,9 +252,16 @@ thorctl effect NAZWA|NR [--brightness 0-4] [--speed 0-4] [--color RRGGBB | --mul
 thorctl perkey fill RRGGBB               wszystkie klawisze na jeden kolor
 thorctl perkey set A=ff0000 wasd=00ff00  wybrane klawisze lub grupy
 thorctl keys                             nazwy klawiszy i grup
+thorctl profile list                     zapisane profile (* = ostatnio użyty)
+thorctl profile show NAZWA               ustawienia profilu
+thorctl profile save NAZWA               zapisz bieżący stan klawiatury jako profil
+thorctl profile apply NAZWA              wyślij profil do klawiatury
+thorctl profile rename STARA NOWA
+thorctl profile delete NAZWA
 thorctl restore PLIK                     przywróć ustawienia z kopii
 thorctl map                              (tylko Linux, dla programistów) mapowanie klawiszy
 --dry-run                                pokaż, co zostałoby wysłane, nic nie zmieniaj
+--json                                   wynik jako JSON (błąd: {"error": "…"}, kod wyjścia 1)
 ```
 
 Przykłady:
@@ -220,8 +270,19 @@ thorctl effect statyczny --color 00ff00 --brightness 4     # zielone podświetle
 thorctl effect oddychajacy --multicolor --speed 2          # oddychanie w kolorach tęczy
 thorctl perkey set all=000000 wasd=ff0000 arrows=0000ff    # tylko WASD na czerwono i strzałki na niebiesko
 thorctl effect off                                         # wyłącz podświetlenie
+thorctl profile save Gry && thorctl profile apply Gry      # profile
+thorctl status --json | jq -r .effect_name                 # bieżący efekt, np. dla paska stanu
 ```
+
 Nazwy efektów można pisać bez polskich znaków, skracać (`odd`, `waz`) lub podawać po angielsku.
+
+`--json` działa z `info`, `status`, `effects`, `keys`, `profile …`, `effect`, `perkey` i `restore`.
+Po zmianie wynik zawiera stan `before` i `after` oraz ścieżkę kopii (`backup`).
+Profile to zwykłe pliki JSON, więc można je też edytować ręcznie:
+```json
+{ "name": "Gry", "effect": 21, "keys": { "W": "ff0000", "A": "ff0000", "S": "ff0000", "D": "ff0000" } }
+{ "name": "Praca", "effect": 2, "brightness": 2, "speed": 1, "color": "00b7ff" }
+```
 
 ---
 
@@ -258,8 +319,9 @@ i wynik `thorctl info`.
 | Windows | `%APPDATA%\thorctl\` |
 | macOS | `~/Library/Application Support/thorctl/` |
 
-Pliki: `backup-*.bin` – kopie ustawień klawiatury sprzed każdej zmiany, `colors_0a.bin` – kolory
-efektów, `perkey.json` – ostatni układ Własny, `gui.json` – wybrany język.
+Pliki: `backup-*.bin` – kopie ustawień klawiatury sprzed każdej zmiany (zostaje 50 najnowszych),
+`colors_0a.bin` – kolory efektów, `perkey.json` – ostatni układ Własny, `profiles/*.json` – profile
+(`profiles/active` – ostatnio użyty), `gui.json` – ustawienia okna.
 
 ---
 
@@ -271,7 +333,8 @@ efektów, `perkey.json` – ostatni układ Własny, `gui.json` – wybrany języ
 |---|---|
 | `thor-core` | biblioteka: protokół USB, efekty, kolory, mapa klawiszy, informacje o urządzeniu |
 | `thorctl` | program w wierszu poleceń |
-| `thor-gui` | okno w Qt 6 / QML przez [cxx-qt](https://github.com/KDAB/cxx-qt) |
+| `thor-gui` | okno w Qt 6 / QML przez [cxx-qt](https://github.com/KDAB/cxx-qt); `cpp/app.cpp` uruchamia program (ikona w zasobniku, jedna kopia) |
+| `openrgb` | natywny kontroler [OpenRGB](openrgb/README.md) (C++) i jego test protokołu |
 | `dist`, `packaging` | reguła udev, skrót do menu, pliki do paczek Linux/macOS |
 | `.github/workflows/build.yml` | automatyczne budowanie paczek dla 6 platform |
 
@@ -281,10 +344,12 @@ na Windows i macOS przez [hidapi](https://crates.io/crates/hidapi).
 ### Testy
 
 ```bash
-cargo test -p thor-core
+cargo test -p thor-core -p thorctl
+bash openrgb/tests/run.sh
 ```
-Testy porównują bajt po bajcie ramki generowane przez program z ramkami nagranymi
-z oryginalnego programu Genesis (przełączanie 19 efektów, kolor, tryb wielokolorowy, kolory klawiszy).
+Testy porównują bajt po bajcie ramki generowane przez program – i przez kontroler OpenRGB – z ramkami
+nagranymi z oryginalnego programu Genesis (przełączanie 19 efektów, kolor, tryb wielokolorowy, kolory
+klawiszy). Sprawdzają też profile i rotację kopii zapasowych.
 
 ### Dodanie nowego języka
 
@@ -302,8 +367,8 @@ Brakujące tłumaczenia są pokazywane po angielsku.
 
 Zmień `version` w głównym `Cargo.toml`, a potem:
 ```bash
-git commit -am "Wersja 1.0.1"
-git tag v1.0.1
+git commit -am "Wersja 1.1.1"
+git tag v1.1.1
 git push && git push --tags
 ```
 GitHub Actions zbuduje paczki dla wszystkich systemów i doda je do zakładki Releases.

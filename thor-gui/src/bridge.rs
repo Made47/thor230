@@ -22,6 +22,12 @@ pub mod qobject {
         #[qproperty(QString, color)]
         /// Zwiększany po wczytaniu słownika - wymusza odświeżenie tekstów w QML.
         #[qproperty(i32, revision)]
+        /// Nazwa ostatnio zastosowanego profilu.
+        #[qproperty(QString, active_profile)]
+        /// Zwiększany, gdy kolory klawiszy zmieniły się spoza zakładki per-key (np. profil z zasobnika).
+        #[qproperty(i32, perkey_revision)]
+        /// Zwiększany po każdej zmianie listy profili.
+        #[qproperty(i32, profiles_revision)]
         type Thor = super::ThorRust;
 
         /// Ustawia język: słownik tekstów i nazw efektów (JSON z pliku qml/lang/Lang_<kod>.qml).
@@ -74,6 +80,52 @@ pub mod qobject {
         fn load_preset(self: &Thor, url: &QUrl) -> QString;
         #[qinvokable]
         fn config_dir_url(self: &Thor) -> QString;
+        // ---- profile
+        /// [{"name", "description", "active", "effect", "color"}]; `lang` tylko do odświeżania wiązań.
+        #[qinvokable]
+        fn profiles_json(self: &Thor, lang: &QString) -> QString;
+        /// Zapisuje bieżący stan klawiatury jako profil. Zwraca komunikat błędu albo pusty tekst.
+        #[qinvokable]
+        fn save_profile(self: Pin<&mut Thor>, name: &QString) -> QString;
+        #[qinvokable]
+        fn apply_profile(self: Pin<&mut Thor>, name: &QString) -> QString;
+        #[qinvokable]
+        fn rename_profile(self: Pin<&mut Thor>, old_name: &QString, new_name: &QString) -> QString;
+        #[qinvokable]
+        fn delete_profile(self: Pin<&mut Thor>, name: &QString) -> QString;
+        #[qinvokable]
+        fn profile_exists(self: &Thor, name: &QString) -> bool;
+        #[qinvokable]
+        fn profiles_dir_url(self: &Thor) -> QString;
+
+        // ---- ustawienia, autostart, zasobnik
+        #[qinvokable]
+        fn setting_bool(self: &Thor, key: &QString, default_value: bool) -> bool;
+        #[qinvokable]
+        fn set_setting_bool(self: &Thor, key: &QString, value: bool);
+        #[qinvokable]
+        fn setting_str(self: &Thor, key: &QString) -> QString;
+        #[qinvokable]
+        fn set_setting_str(self: &Thor, key: &QString, value: &QString);
+        #[qinvokable]
+        fn autostart_enabled(self: &Thor) -> bool;
+        /// Zwraca komunikat błędu albo pusty tekst.
+        #[qinvokable]
+        fn set_autostart(self: &Thor, on: bool) -> QString;
+        /// true dokładnie wtedy, gdy klawiatura (kabel) właśnie się pojawiła od poprzedniego wywołania.
+        #[qinvokable]
+        fn poll_connection(self: Pin<&mut Thor>) -> bool;
+        #[qinvokable]
+        fn cable_connected(self: &Thor) -> bool;
+
+        // ---- aktualizacje
+        /// Czy wydanie `tag` (np. „v1.2.0”) jest nowsze od tej wersji programu.
+        #[qinvokable]
+        fn is_newer_version(self: &Thor, tag: &QString) -> bool;
+        /// Adres API wydań; THOR230_UPDATE_URL podmienia go (tylko do testów).
+        #[qinvokable]
+        fn update_api_url(self: &Thor) -> QString;
+
         /// Ścieżka z THOR230_SCREENSHOT (tylko do testów: zrzuty zakładek i wyjście).
         #[qinvokable]
         fn screenshot_path(self: &Thor) -> QString;
@@ -88,9 +140,10 @@ use std::path::PathBuf;
 use cxx_qt::CxxQtType;
 use cxx_qt_lib::{QString, QUrl};
 use serde_json::{json, Map, Value};
+use thor_core::profiles::{self, Profile};
 use thor_core::{
     config_dir, effect, effect_color, effect_state, has_params, keymap::key_index, load_colors, parse_rgb, rgb_hex, ColorChoice,
-    Config, Device, Error, EFFECTS, GROUPS, KEYMAP, LAYOUT, VERSION,
+    Config, Device, Error, CUSTOM_EFFECT, EFFECTS, GROUPS, LAYOUT, VERSION,
 };
 
 pub struct ThorRust {
@@ -102,7 +155,12 @@ pub struct ThorRust {
     multicolor: bool,
     color: QString,
     revision: i32,
+    active_profile: QString,
+    perkey_revision: i32,
+    profiles_revision: i32,
     last: Option<Config>,
+    /// stan kabla przy ostatnim poll_connection
+    connected: bool,
     /// tekst polski -> tłumaczenie (aktywny język)
     strings: HashMap<String, String>,
     /// numer efektu -> nazwa (aktywny język)
@@ -120,7 +178,11 @@ impl Default for ThorRust {
             multicolor: false,
             color: QString::from("#00b7ff"),
             revision: 0,
+            active_profile: QString::from(profiles::active().unwrap_or_default().as_str()),
+            perkey_revision: 0,
+            profiles_revision: 0,
             last: None,
+            connected: false,
             strings: HashMap::new(),
             effect_names: HashMap::new(),
         }
@@ -173,6 +235,51 @@ impl ThorRust {
         }
         txt
     }
+
+    /// Opis profilu w aktywnym języku.
+    fn profile_text(&self, p: &Profile) -> String {
+        let mut txt = self.effect_label(p.effect);
+        if p.effect == CUSTOM_EFFECT {
+            txt += &format!(" – {}", self.t("klawiszy: {n}").replace("{n}", &p.keys.len().to_string()));
+        } else if has_params(p.effect) {
+            let info = effect(p.effect);
+            let mut parts = vec![format!("{} {}", self.t("natężenie"), p.brightness)];
+            if info.is_none_or(|i| i.speed) {
+                parts.push(format!("{} {}", self.t("prędkość"), p.speed));
+            }
+            if info.is_none_or(|i| i.color) {
+                parts.push(if p.multicolor {
+                    self.t("wielokolorowy")
+                } else if p.color.is_empty() {
+                    self.t("jeden kolor")
+                } else {
+                    format!("#{}", p.color)
+                });
+            }
+            txt += &format!(" – {}", parts.join(", "));
+        }
+        txt
+    }
+}
+
+/// „v1.2.3” / „1.2” -> [1, 2, 3]
+fn version_parts(v: &str) -> Vec<u64> {
+    v.trim()
+        .trim_start_matches(['v', 'V'])
+        .split(['-', '+'])
+        .next()
+        .unwrap_or("")
+        .split('.')
+        .map(|x| x.parse::<u64>().unwrap_or(0))
+        .collect()
+}
+
+fn newer(candidate: &str, current: &str) -> bool {
+    let (mut a, mut b) = (version_parts(candidate), version_parts(current));
+    let n = a.len().max(b.len());
+    a.resize(n, 0);
+    b.resize(n, 0);
+    a > b
 }
 
 /// Otwiera klawiaturę. Zmienna THOR230_MOCK_GET (hex odpowiedzi GET_REPORT) służy wyłącznie do testów bez sprzętu.
@@ -183,10 +290,6 @@ fn open_device() -> Result<Device, Error> {
         return Ok(Device::mocked(v));
     }
     Device::open(false)
-}
-
-fn perkey_state_file() -> PathBuf {
-    config_dir().join("perkey.json")
 }
 
 fn url_path(url: &QUrl) -> PathBuf {
@@ -338,6 +441,7 @@ impl qobject::Thor {
         match result {
             Ok(a) => {
                 self.as_mut().fill_from(a.after);
+                self.as_mut().mark_manual();
                 QString::default()
             }
             Err(e) => QString::from(self.rust().error_text(&e).as_str()),
@@ -359,9 +463,13 @@ impl qobject::Thor {
         }
         match open_device().and_then(|dev| thor_core::apply_perkey(&dev, &keys)) {
             Ok(a) => {
-                let _ = fs::create_dir_all(config_dir());
-                let _ = fs::write(perkey_state_file(), Value::Object(parsed).to_string());
+                let named = parsed
+                    .iter()
+                    .filter_map(|(k, v)| Some((k.clone(), v.as_str()?.trim_start_matches('#').to_lowercase())))
+                    .collect();
+                profiles::save_perkey_state(&named);
                 self.as_mut().fill_from(a.after);
+                self.as_mut().mark_manual();
                 QString::default()
             }
             Err(e) => QString::from(self.rust().error_text(&e).as_str()),
@@ -369,13 +477,7 @@ impl qobject::Thor {
     }
 
     pub fn perkey_state(&self) -> QString {
-        let s = fs::read_to_string(perkey_state_file()).unwrap_or_else(|_| "{}".into());
-        // tylko znane klawisze
-        let clean: Map<String, Value> = match serde_json::from_str(&s) {
-            Ok(Value::Object(m)) => m.into_iter().filter(|(k, _)| KEYMAP.iter().any(|(n, _)| n == k)).collect(),
-            _ => Map::new(),
-        };
-        QString::from(Value::Object(clean).to_string().as_str())
+        QString::from(json!(profiles::load_perkey_state()).to_string().as_str())
     }
 
     pub fn save_preset(&self, url: &QUrl, json_text: &QString) -> QString {
@@ -412,5 +514,182 @@ impl qobject::Thor {
         let d = config_dir();
         let _ = fs::create_dir_all(&d);
         QUrl::from_local_file(&QString::from(d.display().to_string().as_str())).to_qstring()
+    }
+
+    /// Ręczna zmiana z panelu: ustawienia nie pochodzą już z żadnego profilu.
+    fn mark_manual(mut self: Pin<&mut Self>) {
+        if !self.active_profile().is_empty() {
+            self.as_mut().set_active_profile(QString::default());
+        }
+    }
+
+    fn bump_profiles(mut self: Pin<&mut Self>) {
+        let r = *self.profiles_revision() + 1;
+        self.as_mut().set_profiles_revision(r);
+    }
+
+    pub fn profiles_json(&self, _lang: &QString) -> QString {
+        let active = self.active_profile().to_string();
+        let v: Vec<Value> = profiles::list()
+            .iter()
+            .map(|p| {
+                json!({
+                    "name": p.name,
+                    "description": self.rust().profile_text(p),
+                    "active": p.name.eq_ignore_ascii_case(&active),
+                    "effect": p.effect,
+                    "color": if p.color.is_empty() { String::new() } else { format!("#{}", p.color) },
+                })
+            })
+            .collect();
+        QString::from(Value::Array(v).to_string().as_str())
+    }
+
+    pub fn save_profile(mut self: Pin<&mut Self>, name: &QString) -> QString {
+        let name = name.to_string();
+        if name.trim().is_empty() {
+            return QString::from(self.rust().t("Podaj nazwę profilu.").as_str());
+        }
+        // stan z klawiatury; bez klawiatury - ostatnio odczytany
+        let block = match open_device().and_then(|d| d.read_cfg()) {
+            Ok(b) => b,
+            Err(e) => match self.rust().last {
+                Some(b) => b,
+                None => return QString::from(self.rust().error_text(&e).as_str()),
+            },
+        };
+        let p = Profile::from_state(&name, &block);
+        match profiles::save(&p) {
+            Ok(_) => {
+                profiles::set_active(&p.name);
+                self.as_mut().set_active_profile(QString::from(p.name.as_str()));
+                self.as_mut().bump_profiles();
+                QString::default()
+            }
+            Err(e) => QString::from(self.rust().error_text(&e).as_str()),
+        }
+    }
+
+    pub fn apply_profile(mut self: Pin<&mut Self>, name: &QString) -> QString {
+        let result = profiles::load(&name.to_string()).and_then(|p| {
+            let dev = open_device()?;
+            profiles::apply(&dev, &p).map(|a| (p, a))
+        });
+        match result {
+            Ok((p, a)) => {
+                self.as_mut().fill_from(a.after);
+                self.as_mut().set_active_profile(QString::from(p.name.as_str()));
+                if p.effect == CUSTOM_EFFECT {
+                    let r = *self.perkey_revision() + 1;
+                    self.as_mut().set_perkey_revision(r);
+                }
+                self.as_mut().bump_profiles();
+                QString::default()
+            }
+            Err(e) => QString::from(self.rust().error_text(&e).as_str()),
+        }
+    }
+
+    pub fn rename_profile(mut self: Pin<&mut Self>, old_name: &QString, new_name: &QString) -> QString {
+        let (old, new) = (old_name.to_string(), new_name.to_string());
+        if !profiles::load(&new).is_ok_and(|p| p.name.eq_ignore_ascii_case(&old)) && profiles::load(&new).is_ok() {
+            return QString::from(self.rust().t("Profil o tej nazwie już istnieje.").as_str());
+        }
+        match profiles::rename(&old, &new) {
+            Ok(()) => {
+                if self.active_profile().to_string().eq_ignore_ascii_case(&old) {
+                    self.as_mut().set_active_profile(QString::from(new.trim()));
+                }
+                self.as_mut().bump_profiles();
+                QString::default()
+            }
+            Err(e) => QString::from(self.rust().error_text(&e).as_str()),
+        }
+    }
+
+    pub fn delete_profile(mut self: Pin<&mut Self>, name: &QString) -> QString {
+        let name = name.to_string();
+        match profiles::delete(&name) {
+            Ok(()) => {
+                if self.active_profile().to_string().eq_ignore_ascii_case(&name) {
+                    self.as_mut().set_active_profile(QString::default());
+                }
+                self.as_mut().bump_profiles();
+                QString::default()
+            }
+            Err(e) => QString::from(self.rust().error_text(&e).as_str()),
+        }
+    }
+
+    pub fn profile_exists(&self, name: &QString) -> bool {
+        profiles::load(&name.to_string()).is_ok()
+    }
+
+    pub fn profiles_dir_url(&self) -> QString {
+        let d = profiles::profiles_dir();
+        let _ = fs::create_dir_all(&d);
+        QUrl::from_local_file(&QString::from(d.display().to_string().as_str())).to_qstring()
+    }
+
+    pub fn setting_bool(&self, key: &QString, default_value: bool) -> bool {
+        crate::settings::get_bool(&key.to_string(), default_value)
+    }
+
+    pub fn set_setting_bool(&self, key: &QString, value: bool) {
+        crate::settings::set_bool(&key.to_string(), value);
+    }
+
+    pub fn setting_str(&self, key: &QString) -> QString {
+        QString::from(crate::settings::get_str(&key.to_string()).as_str())
+    }
+
+    pub fn set_setting_str(&self, key: &QString, value: &QString) {
+        crate::settings::set_str(&key.to_string(), &value.to_string());
+    }
+
+    pub fn autostart_enabled(&self) -> bool {
+        crate::autostart::enabled()
+    }
+
+    pub fn set_autostart(&self, on: bool) -> QString {
+        match crate::autostart::set(on) {
+            Ok(()) => QString::default(),
+            Err(e) => QString::from(format!("{} {e}", self.rust().t("Nie udało się zmienić autostartu:")).as_str()),
+        }
+    }
+
+    pub fn poll_connection(mut self: Pin<&mut Self>) -> bool {
+        let now = std::env::var_os("THOR230_MOCK_GET").is_some() || thor_core::cable_connected();
+        let was = self.rust().connected;
+        self.as_mut().rust_mut().connected = now;
+        now && !was
+    }
+
+    pub fn cable_connected(&self) -> bool {
+        std::env::var_os("THOR230_MOCK_GET").is_some() || thor_core::cable_connected()
+    }
+
+    pub fn is_newer_version(&self, tag: &QString) -> bool {
+        newer(&tag.to_string(), VERSION)
+    }
+
+    pub fn update_api_url(&self) -> QString {
+        let url = std::env::var("THOR230_UPDATE_URL")
+            .unwrap_or_else(|_| "https://api.github.com/repos/Made47/thor230/releases/latest".into());
+        QString::from(url.as_str())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn wersje() {
+        assert!(super::newer("v1.1.0", "1.0.0"));
+        assert!(super::newer("1.0.10", "1.0.9"));
+        assert!(super::newer("v2", "1.9.9"));
+        assert!(!super::newer("v1.0.0", "1.0.0"));
+        assert!(!super::newer("v1.0", "1.0.0"));
+        assert!(!super::newer("v0.9.9", "1.0.0"));
+        assert!(!super::newer("v1.0.0-rc1", "1.0.0"));
     }
 }

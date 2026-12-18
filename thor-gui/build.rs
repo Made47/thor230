@@ -23,9 +23,17 @@ fn main() {
         .qml_file("qml/KeyboardView.qml")
         .qml_file("qml/InfoPage.qml")
         .qml_file("qml/SettingsPage.qml")
+        .qml_file("qml/ProfilesPage.qml")
+        .qml_file("qml/UpdateChecker.qml")
         .qml_file("qml/ColorSwatch.qml");
     for code in &langs {
         module = module.qml_file(format!("qml/lang/Lang_{code}.qml"));
     }
-    CxxQtBuilder::new_qml_module(module).files(["src/bridge.rs"]).build();
+    // cpp/app.cpp: QApplication + ikona w zasobniku (Qt Widgets) i jedna kopia programu (Qt Network)
+    CxxQtBuilder::new_qml_module(module)
+        .files(["src/bridge.rs"])
+        .qt_module("Widgets")
+        .qt_module("Network")
+        .cpp_files(["cpp/trayhelper.h", "cpp/app.cpp"])
+        .build();
 }

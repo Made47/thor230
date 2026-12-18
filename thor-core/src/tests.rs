@@ -118,3 +118,80 @@ fn nazwy() {
     }
     assert_eq!(LAYOUT.len(), KEYMAP.len());
 }
+
+#[test]
+fn profile() {
+    use profiles::*;
+    let _g = ENV.lock().unwrap();
+    let _d = tmpcfg("profiles");
+    assert!(list().is_empty());
+
+    // zapis, odczyt, nazwa pliku z polskimi znakami
+    let mut p = Profile {
+        name: "Gry Wieczór".into(),
+        effect: 2,
+        brightness: 3,
+        speed: 1,
+        color: "ff00ff".into(),
+        multicolor: false,
+        keys: Default::default(),
+    };
+    let path = save(&p).unwrap();
+    assert_eq!(path.file_name().unwrap(), "gry_wieczór.json");
+    assert_eq!(load("gry wieczór").unwrap(), p);
+
+    // zastosowanie = ta sama sekwencja co apply_effect; profil staje się aktywny
+    let dev = Device::mocked(h(RED_GET));
+    let a = apply(&dev, &p).unwrap();
+    assert_eq!(effect_state(&a.after).effect, 2);
+    assert_eq!(effect_state(&a.after).brightness, 3);
+    assert_eq!(effect_state(&a.after).speed, 1);
+    assert_eq!(dev.sent().len(), 3, "0x84, 0x04, 0x0a");
+    assert_eq!(active().as_deref(), Some("Gry Wieczór"));
+
+    // profil Własny wysyła tabelę per-key i zapamiętuje kolory klawiszy
+    let mut k = Profile { name: "WASD".into(), effect: CUSTOM_EFFECT, ..p.clone() };
+    k.keys.insert("A".into(), "ff0000".into());
+    save(&k).unwrap();
+    let dev = Device::mocked(h(PK_A_GET));
+    apply(&dev, &k).unwrap();
+    assert_eq!(dev.sent()[2], h(PK_A_06), "perkey A z profilu");
+    assert_eq!(load_perkey_state().get("A").map(String::as_str), Some("ff0000"));
+
+    // profil z odczytanego stanu
+    let st = Profile::from_state("Teraz", &dev.read_cfg().unwrap());
+    assert_eq!(st.effect, CUSTOM_EFFECT);
+    assert_eq!(st.keys.get("A").map(String::as_str), Some("ff0000"));
+
+    // walidacja
+    p.color = "zzz".into();
+    assert!(save(&p).is_err());
+    let bad = Profile { name: "x".into(), effect: 14, ..k.clone() };
+    assert!(save(&bad).is_err());
+
+    // lista, zmiana nazwy, usuwanie
+    assert_eq!(list().iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["Gry Wieczór", "WASD"]);
+    rename("gry wieczór", "Wieczór").unwrap();
+    assert_eq!(active().as_deref(), Some("WASD"));
+    assert!(rename("Wieczór", "wasd").is_err(), "nazwa zajęta");
+    delete("WASD").unwrap();
+    assert_eq!(active(), None);
+    assert_eq!(list().len(), 1);
+    assert!(load("WASD").is_err());
+}
+
+#[test]
+fn rotacja_kopii() {
+    let _g = ENV.lock().unwrap();
+    let d = tmpcfg("backups");
+    let block = {
+        let mut b = [0u8; CFG_LEN];
+        b[CFG_LEN - 2..].copy_from_slice(&TRAILER);
+        b
+    };
+    for _ in 0..MAX_BACKUPS + 5 {
+        backup(&block).unwrap();
+    }
+    let n = std::fs::read_dir(&d).unwrap().flatten().filter(|e| e.file_name().to_string_lossy().starts_with("backup-")).count();
+    assert_eq!(n, MAX_BACKUPS);
+}
