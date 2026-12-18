@@ -20,6 +20,9 @@ and comes with a graphical interface (GUI) and a command-line tool (`thorctl`).
 - **Custom mode**: a separate color for every key, painted with the mouse on a keyboard drawing –
   brush, rectangle, gradient and replace-color tools, undo/redo (Ctrl+Z / Ctrl+Y), ready-made groups
   (WASD, arrows, F1–F12, digits…), save and load layouts
+- **Key remapping and macros**: any key can become another key, a shortcut (Ctrl+C…), a media key,
+  a mouse button, a macro (recorded in the app, with repeats) or be turned off – stored in the keyboard
+- **Keyboard settings**: sleep time in wireless mode, debounce, double key (chatter filter), restoring factory settings
 - **Profiles**: save the current lighting under a name and switch with one click – in the window,
   from the tray icon or with `thorctl profile apply NAME`
 - **System tray and autostart**: the program can live in the tray, start with the system and apply
@@ -31,15 +34,17 @@ and comes with a graphical interface (GUI) and a command-line tool (`thorctl`).
 - **15 languages**: Polish, English, Czech, Slovak, Ukrainian, Russian, Romanian, Hungarian,
   Lithuanian, Bulgarian, Dutch, Portuguese, German, French and Spanish (system language by default)
 
-## Important: the keyboard must be connected with the USB cable
+## Connection: USB cable or 2.4 GHz receiver
 
-The lighting can only be changed while the keyboard is connected with the **USB cable**.
-Through the 2.4 GHz receiver the keyboard uses a different protocol, which is not supported.
-
-| Connection | USB ID | Supported |
+| Connection | USB ID | What works |
 |---|---|---|
-| USB cable | `331a:5023` | yes |
-| 2.4 GHz receiver | `3554:fa09` | no (only shown in the Device information tab) |
+| USB cable | `331a:5023` | everything |
+| 2.4 GHz receiver | `3554:fa09` | lighting (effects, colors, Custom), profiles, sleep, debounce, double key |
+
+Key remapping, macros and *Restore factory settings* need the cable for now (the receiver recordings
+of the Genesis app cover only lighting). When both are connected, the cable is used. Through the
+receiver the keyboard must be awake – press any key if it doesn't respond. The battery level is
+shown only by the keyboard itself (Fn+Enter lights up keys 1–9), so the program can't display it.
 
 ---
 
@@ -220,9 +225,15 @@ or **Thor 230** in Applications (macOS). Tabs:
   - *Gradient* – drag a line, keys get a blend from the brush color to *Color 2*
   - *Replace color* – click a key, its color changes to the brush color on the whole keyboard
   - right click picks the color of a key; *Undo* / *Redo* (Ctrl+Z / Ctrl+Y)
+- **Keys** – click a key on the drawing and choose what it does: *Default*, *Another key / shortcut*
+  (with Ctrl/Shift/Alt/Win), *Media*, *Mouse button*, *Macro* (with repeats), *Fn* or *Disabled*.
+  The macro editor records what you type (including pauses) or takes a text sequence. *Apply* sends
+  the whole layout to the keyboard, which keeps it – also when used with other computers.
 - **Profiles** – *Save current as…* stores what the keyboard shows now (effect with its settings, or
   the colors of all keys in Custom mode); double-click or *Apply* to switch, plus rename and delete
-- **Device information** – model, firmware version, connection
+- **Device information** – model, firmware version, connection; keyboard settings: sleep in wireless
+  mode (off, 30 s – 20 min), debounce (Stage 1–5), double key (off or 10–127 ms: a second press of the
+  same key within that time is ignored) and *Restore factory settings…*
 - **Settings** – language, system tray, autostart, profile to apply when the keyboard is connected,
   update check
 
@@ -267,6 +278,14 @@ thorctl profile save NAME                save the current keyboard state as a pr
 thorctl profile apply NAME               send a profile to the keyboard
 thorctl profile rename OLD NEW
 thorctl profile delete NAME
+thorctl remap list [--all]               remapped keys (--all: every key)
+thorctl remap set KEY=ACTION ...         change keys and send to the keyboard
+thorctl remap reset [KEY ...]            back to defaults (all or selected keys)
+thorctl macro list | set [N] NAME SEQUENCE [--delay MS] | delete [N]
+thorctl sleep [off|30s|1m|90s|2m|3m|4m|5m|10m|15m|20m]   sleep in wireless mode (no value: show)
+thorctl debounce [1-5]                   switch debounce (no value: show)
+thorctl double-key [off|on|10-127]       ignore a repeated press of the same key for N ms
+thorctl factory-reset --yes              restore factory settings
 thorctl restore FILE                     restore settings from a backup
 thorctl map                              (Linux only, for developers) key mapping
 --dry-run                                show what would be sent, change nothing
@@ -281,12 +300,25 @@ thorctl perkey set all=000000 wasd=ff0000 arrows=0000ff    # only WASD red and a
 thorctl effect off                                         # lighting off
 thorctl profile save Gaming && thorctl profile apply Gaming  # profiles
 thorctl status --json | jq -r .effect_name                 # current effect for a status bar
+thorctl remap set capslock=ctrl f12=media:volup pause=off  # Caps Lock as Ctrl, F12 = volume up, Pause off
+thorctl macro set Copy "+ctrl c -ctrl" && thorctl remap set f1=macro:1x2
 ```
 
 Effect names can be given in English or Polish (with or without Polish characters) and shortened
 (`breath`, `snake`).
 
-`--json` works with `info`, `status`, `effects`, `keys`, `profile …`, `effect`, `perkey` and `restore`.
+Actions for `remap set`: a key (`A`, `ESC`, `F5`…), a shortcut (`ctrl+c`, `ctrl+shift+esc`, `win+d`),
+a modifier alone (`ctrl`, `leftshift`), `off`, `default`, `fn`,
+`media:volup|voldown|mute|playpause|stop|next|prev|mail|calc|browser|computer|wwwhome|wwwsearch`,
+`mouse:left|right|middle|back|forward`, `macro:1` or `macro:1x3` (repeated 3 times).
+Macro sequence: `A B C` (taps), `+CTRL C -CTRL` (press / release), `200ms` (pause after the previous
+event); `--delay` sets the pause after every event (default 20 ms).
+
+Current limits: one macro (no. 1) – the recordings don't show yet how the keyboard addresses more.
+Remapping to a key, a shortcut, *off*, *volume up* and the *left mouse button* is confirmed with USB
+recordings of the Genesis app; the other media keys and mouse buttons use the same format.
+
+`--json` works with `info`, `status`, `effects`, `keys`, `profile …`, `remap …`, `macro …`, `sleep`, `debounce`, `double-key`, `factory-reset`, `effect`, `perkey` and `restore`.
 After a change the output contains the state `before` and `after` and the path of the `backup`.
 Profiles are plain JSON files, so you can also edit them by hand:
 ```json
@@ -299,8 +331,10 @@ Profiles are plain JSON files, so you can also edit them by hand:
 ## Troubleshooting
 
 **"Keyboard not found"**
-Make sure the keyboard is connected with the **USB cable**, not only through the receiver.
-On Linux, `lsusb | grep 331a` should show `331a:5023`.
+Make sure the keyboard is connected with the USB cable, or that the receiver is plugged in and the
+keyboard is switched to 2.4 GHz mode and awake (press a key). On Linux, `lsusb | grep -E "331a|3554"`
+should show `331a:5023` (cable) or `3554:fa09` (receiver). After updating, install the udev rule
+again (`./install.sh`) – it now covers the receiver too.
 
 **"No access" (Linux)**
 The udev rule is not installed or has not taken effect. Run `./install.sh`, or manually:
@@ -330,7 +364,8 @@ and the output of `thorctl info`.
 
 Files: `backup-*.bin` – backups of the keyboard settings taken before each change (the newest 50 are
 kept), `colors_0a.bin` – effect colors, `perkey.json` – last Custom layout, `profiles/*.json` –
-profiles (`profiles/active` – the last used one), `gui.json` – GUI settings.
+profiles (`profiles/active` – the last used one), `keymap.json` and `macros.json` – key remapping
+and macro (the keyboard can't be asked for them, so the program keeps a copy), `gui.json` – GUI settings.
 
 ---
 

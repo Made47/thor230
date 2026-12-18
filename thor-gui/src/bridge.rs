@@ -28,6 +28,8 @@ pub mod qobject {
         #[qproperty(i32, perkey_revision)]
         /// Zwiększany po każdej zmianie listy profili.
         #[qproperty(i32, profiles_revision)]
+        /// Zwiększany po zmianie przemapowania lub makra.
+        #[qproperty(i32, remap_revision)]
         type Thor = super::ThorRust;
 
         /// Ustawia język: słownik tekstów i nazw efektów (JSON z pliku qml/lang/Lang_<kod>.qml).
@@ -98,6 +100,39 @@ pub mod qobject {
         #[qinvokable]
         fn profiles_dir_url(self: &Thor) -> QString;
 
+        // ---- przemapowanie klawiszy i makra
+        /// [{"key", "action", "default", "changed"}] dla wszystkich klawiszy.
+        #[qinvokable]
+        fn remap_json(self: &Thor) -> QString;
+        /// {"keys": [...], "media": [...], "mouse": [...]} - listy do wyboru akcji.
+        #[qinvokable]
+        fn remap_options_json(self: &Thor) -> QString;
+        /// Sprawdza zapis akcji (np. „ctrl+C”); zwraca komunikat błędu albo pusty tekst.
+        #[qinvokable]
+        fn check_action(self: &Thor, action: &QString) -> QString;
+        /// Wysyła i zapisuje przemapowanie {"KLAWISZ": "akcja"}. Zwraca komunikat błędu albo pusty tekst.
+        #[qinvokable]
+        fn apply_remap(self: Pin<&mut Thor>, changes_json: &QString) -> QString;
+        /// {"name", "sequence", "events"} makra nr 1 albo {}.
+        #[qinvokable]
+        fn macro_json(self: &Thor) -> QString;
+        /// Zapisuje makro nr 1 (i wysyła, jeśli jest przypisane). Zwraca komunikat błędu albo pusty tekst.
+        #[qinvokable]
+        fn save_macro(self: Pin<&mut Thor>, name: &QString, sequence: &QString) -> QString;
+        #[qinvokable]
+        fn delete_macro(self: Pin<&mut Thor>) -> QString;
+
+        // ---- ustawienia sprzętowe
+        /// {"debounce": 1-5, "sleep": sekundy (0 = wyłączone), "steps": [...]} albo {"error": "..."}.
+        #[qinvokable]
+        fn hw_json(self: &Thor) -> QString;
+        /// Zwraca komunikat błędu albo pusty tekst. sleep_seconds = 0 wyłącza uśpienie.
+        #[qinvokable]
+        /// double_key_ms = 0 wyłącza „Podwójny klawisz”.
+        fn apply_hw(self: Pin<&mut Thor>, debounce: i32, sleep_seconds: i32, double_key_ms: i32) -> QString;
+        #[qinvokable]
+        fn factory_reset(self: Pin<&mut Thor>) -> QString;
+
         // ---- ustawienia, autostart, zasobnik
         #[qinvokable]
         fn setting_bool(self: &Thor, key: &QString, default_value: bool) -> bool;
@@ -140,7 +175,9 @@ use std::path::PathBuf;
 use cxx_qt::CxxQtType;
 use cxx_qt_lib::{QString, QUrl};
 use serde_json::{json, Map, Value};
+use std::collections::BTreeMap;
 use thor_core::profiles::{self, Profile};
+use thor_core::remap::{self, Action, Macro};
 use thor_core::{
     config_dir, effect, effect_color, effect_state, has_params, keymap::key_index, load_colors, parse_rgb, rgb_hex, ColorChoice,
     Config, Device, Error, CUSTOM_EFFECT, EFFECTS, GROUPS, LAYOUT, VERSION,
@@ -158,6 +195,7 @@ pub struct ThorRust {
     active_profile: QString,
     perkey_revision: i32,
     profiles_revision: i32,
+    remap_revision: i32,
     last: Option<Config>,
     /// stan kabla przy ostatnim poll_connection
     connected: bool,
@@ -181,6 +219,7 @@ impl Default for ThorRust {
             active_profile: QString::from(profiles::active().unwrap_or_default().as_str()),
             perkey_revision: 0,
             profiles_revision: 0,
+            remap_revision: 0,
             last: None,
             connected: false,
             strings: HashMap::new(),
@@ -205,8 +244,8 @@ impl ThorRust {
     fn error_text(&self, e: &Error) -> String {
         match e {
             Error::NotFound => self.t(
-                "Nie znaleziono klawiatury 331a:5023 na kablu USB (interfejs 1).\n\
-                 Podłącz klawiaturę kablem - przez odbiornik 2.4 GHz sterowanie podświetleniem nie działa.",
+                "Nie znaleziono klawiatury Thor 230 - ani na kablu USB (331a:5023), ani przez odbiornik 2.4 GHz (3554:fa09).\n\
+                 Podłącz kabel albo odbiornik; przy odbiorniku obudź klawiaturę dowolnym klawiszem.",
             ),
             Error::NoAccess(p) => format!(
                 "{}\n{}",
@@ -677,6 +716,162 @@ impl qobject::Thor {
         let url = std::env::var("THOR230_UPDATE_URL")
             .unwrap_or_else(|_| "https://api.github.com/repos/Made47/thor230/releases/latest".into());
         QString::from(url.as_str())
+    }
+
+    fn bump_remap(mut self: Pin<&mut Self>) {
+        let r = *self.remap_revision() + 1;
+        self.as_mut().set_remap_revision(r);
+    }
+
+    pub fn remap_json(&self) -> QString {
+        let changes = remap::load_changes();
+        let mut km: Vec<_> = thor_core::KEYMAP.to_vec();
+        km.sort_by_key(|&(_, i)| i);
+        let v: Vec<Value> = km
+            .iter()
+            .map(|&(n, i)| {
+                let a = changes.get(n).copied();
+                json!({
+                    "key": n,
+                    "action": a.unwrap_or(Action::Default).to_string(),
+                    "default": remap::default_action(i).to_string(),
+                    "changed": a.is_some(),
+                })
+            })
+            .collect();
+        QString::from(Value::Array(v).to_string().as_str())
+    }
+
+    pub fn remap_options_json(&self) -> QString {
+        let mut keys: Vec<&str> = thor_core::KEYMAP.iter().map(|&(n, _)| n).filter(|n| remap::usage_of(n).is_some()).collect();
+        keys.sort_by_key(|n| thor_core::keymap::key_index(n));
+        let v = json!({
+            "keys": keys,
+            "media": remap::MEDIA.iter().map(|m| m.0.to_lowercase()).collect::<Vec<_>>(),
+            "mouse": remap::MOUSE.iter().map(|m| m.0.to_lowercase()).collect::<Vec<_>>(),
+        });
+        QString::from(v.to_string().as_str())
+    }
+
+    pub fn check_action(&self, action: &QString) -> QString {
+        match action.to_string().parse::<Action>() {
+            Ok(_) => QString::default(),
+            Err(e) => QString::from(self.rust().error_text(&e).as_str()),
+        }
+    }
+
+    pub fn apply_remap(mut self: Pin<&mut Self>, changes_json: &QString) -> QString {
+        let raw: BTreeMap<String, String> = match serde_json::from_str(&changes_json.to_string()) {
+            Ok(m) => m,
+            Err(e) => return QString::from(e.to_string().as_str()),
+        };
+        let mut changes = BTreeMap::new();
+        for (k, v) in raw {
+            let a: Action = match v.parse() {
+                Ok(a) => a,
+                Err(e) => return QString::from(format!("{k}: {}", self.rust().error_text(&e)).as_str()),
+            };
+            let Some(i) = thor_core::keymap::key_index(&k) else { continue };
+            if a != Action::Default && a != remap::default_action(i) {
+                changes.insert(k.to_uppercase(), a);
+            }
+        }
+        let macros = remap::load_macros();
+        let result = open_device().and_then(|dev| remap::apply(&dev, &changes, &macros)).and_then(|_| remap::save_changes(&changes));
+        match result {
+            Ok(()) => {
+                self.as_mut().bump_remap();
+                QString::default()
+            }
+            Err(e) => QString::from(self.rust().error_text(&e).as_str()),
+        }
+    }
+
+    pub fn macro_json(&self) -> QString {
+        let v = match remap::load_macros().get(&1) {
+            Some(m) => json!({ "name": m.name, "sequence": m.sequence(), "events": m.events.len() }),
+            None => json!({}),
+        };
+        QString::from(v.to_string().as_str())
+    }
+
+    pub fn save_macro(mut self: Pin<&mut Self>, name: &QString, sequence: &QString) -> QString {
+        let m = match Macro::from_sequence(&name.to_string(), &sequence.to_string(), 20) {
+            Ok(m) => m,
+            Err(e) => return QString::from(self.rust().error_text(&e).as_str()),
+        };
+        let mut macros = remap::load_macros();
+        macros.insert(1, m);
+        let changes = remap::load_changes();
+        let assigned = changes.values().any(|a| matches!(a, Action::Macro { id: 1, .. }));
+        let sent = if assigned { open_device().and_then(|dev| remap::apply(&dev, &changes, &macros)) } else { Ok(()) };
+        match sent.and_then(|_| remap::save_macros(&macros)) {
+            Ok(()) => {
+                self.as_mut().bump_remap();
+                QString::default()
+            }
+            Err(e) => QString::from(self.rust().error_text(&e).as_str()),
+        }
+    }
+
+    pub fn delete_macro(mut self: Pin<&mut Self>) -> QString {
+        let mut macros = remap::load_macros();
+        macros.remove(&1);
+        let mut changes = remap::load_changes();
+        let before = changes.len();
+        changes.retain(|_, a| !matches!(a, Action::Macro { id: 1, .. }));
+        let sent = if changes.len() != before {
+            open_device().and_then(|dev| remap::apply(&dev, &changes, &macros))
+        } else {
+            Ok(())
+        };
+        match sent.and_then(|_| remap::save_macros(&macros)).and_then(|_| remap::save_changes(&changes)) {
+            Ok(()) => {
+                self.as_mut().bump_remap();
+                QString::default()
+            }
+            Err(e) => QString::from(self.rust().error_text(&e).as_str()),
+        }
+    }
+
+    pub fn hw_json(&self) -> QString {
+        let v = match open_device().and_then(|d| d.read_cfg()) {
+            Ok(b) => json!({
+                "debounce": thor_core::hw::debounce(&b),
+                "sleep": thor_core::hw::sleep(&b).unwrap_or(0),
+                "double_key": thor_core::hw::double_key(&b).unwrap_or(0),
+                "steps": thor_core::hw::SLEEP_STEPS,
+            }),
+            Err(e) => json!({ "error": self.rust().error_text(&e), "steps": thor_core::hw::SLEEP_STEPS }),
+        };
+        QString::from(v.to_string().as_str())
+    }
+
+    pub fn apply_hw(mut self: Pin<&mut Self>, debounce: i32, sleep_seconds: i32, double_key_ms: i32) -> QString {
+        let change = thor_core::hw::HwChange {
+            debounce: Some(debounce.clamp(1, 5) as u8),
+            sleep: Some((sleep_seconds > 0).then_some(sleep_seconds as u32)),
+            double_key: Some((double_key_ms > 0).then_some(double_key_ms.clamp(10, 127) as u8)),
+        };
+        match open_device().and_then(|dev| thor_core::hw::apply(&dev, change)) {
+            Ok(a) => {
+                self.as_mut().fill_from(a.after);
+                QString::default()
+            }
+            Err(e) => QString::from(self.rust().error_text(&e).as_str()),
+        }
+    }
+
+    pub fn factory_reset(mut self: Pin<&mut Self>) -> QString {
+        match open_device().and_then(|dev| thor_core::hw::factory_reset(&dev)) {
+            Ok(a) => {
+                self.as_mut().fill_from(a.after);
+                self.as_mut().mark_manual();
+                self.as_mut().bump_remap();
+                QString::default()
+            }
+            Err(e) => QString::from(self.rust().error_text(&e).as_str()),
+        }
     }
 }
 

@@ -8,7 +8,7 @@ ApplicationWindow {
 
     id: win
     width: 980
-    height: 560
+    height: 640
     minimumWidth: 820
     minimumHeight: 460
     // okno pokazuje Component.onCompleted (przy --minimized zostaje w zasobniku)
@@ -174,6 +174,7 @@ ApplicationWindow {
             Layout.fillWidth: true
             TabButton { text: t("Efekt") }
             TabButton { text: t("Własny (per-key)") }
+            TabButton { text: t("Klawisze") }
             TabButton { text: t("Profile") }
             TabButton { text: t("Informacje o urządzeniu") }
             TabButton { text: t("Ustawienia") }
@@ -186,8 +187,9 @@ ApplicationWindow {
             currentIndex: tabs.currentIndex
             EffectPage { onError: (msg) => win.showError(msg) }
             PerKeyPage { onError: (msg) => win.showError(msg) }
+            KeysPage { onError: (msg) => win.showError(msg) }
             ProfilesPage { onError: (msg) => win.showError(msg) }
-            InfoPage { }
+            InfoPage { onError: (msg) => win.showError(msg) }
             SettingsPage {
                 trayAvailable: win.trayAvailable
                 updater: updater

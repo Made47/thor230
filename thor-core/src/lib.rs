@@ -19,9 +19,11 @@
 
 pub mod effects;
 pub mod hid;
+pub mod hw;
 pub mod info;
 pub mod keymap;
 pub mod profiles;
+pub mod remap;
 
 use std::fmt;
 use std::fs;
@@ -76,8 +78,8 @@ impl fmt::Display for Error {
         match self {
             Error::NotFound => write!(
                 f,
-                "Nie znaleziono klawiatury 331a:5023 na kablu USB (interfejs 1).\n\
-                 Podłącz klawiaturę kablem - przez odbiornik 2.4 GHz sterowanie podświetleniem nie działa."
+                "Nie znaleziono klawiatury Thor 230 - ani na kablu USB (331a:5023), ani przez odbiornik 2.4 GHz (3554:fa09).\n\
+                 Podłącz kabel albo odbiornik; przy odbiorniku obudź klawiaturę dowolnym klawiszem."
             ),
             Error::NoAccess(p) => {
                 if cfg!(target_os = "linux") {
@@ -104,10 +106,11 @@ impl From<std::io::Error> for Error {
 
 pub type Result<T> = std::result::Result<T, Error>;
 
-pub const UDEV_RULE: &str =
-    r#"KERNEL=="hidraw*", ATTRS{idVendor}=="331a", ATTRS{idProduct}=="5023", TAG+="uaccess""#;
-pub const UDEV_HINT: &str = "echo 'KERNEL==\"hidraw*\", ATTRS{idVendor}==\"331a\", ATTRS{idProduct}==\"5023\", \
-TAG+=\"uaccess\"' | sudo tee /etc/udev/rules.d/70-thor230.rules\n\
+pub const UDEV_RULE: &str = r#"KERNEL=="hidraw*", ATTRS{idVendor}=="331a", ATTRS{idProduct}=="5023", TAG+="uaccess"
+KERNEL=="hidraw*", ATTRS{idVendor}=="3554", ATTRS{idProduct}=="fa09", TAG+="uaccess""#;
+pub const UDEV_HINT: &str = "printf '%s\\n' 'KERNEL==\"hidraw*\", ATTRS{idVendor}==\"331a\", ATTRS{idProduct}==\"5023\", TAG+=\"uaccess\"' \
+'KERNEL==\"hidraw*\", ATTRS{idVendor}==\"3554\", ATTRS{idProduct}==\"fa09\", TAG+=\"uaccess\"' \
+| sudo tee /etc/udev/rules.d/70-thor230.rules\n\
 sudo udevadm control --reload-rules && sudo udevadm trigger";
 
 // ---------------------------------------------------------------- ramki

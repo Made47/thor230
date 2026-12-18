@@ -8,7 +8,8 @@ cd "$(dirname "$0")"
 install -Dm755 thorctl  "$HOME/.local/bin/thorctl"
 install -Dm755 thor-gui "$HOME/.local/bin/thor-gui"
 install -Dm644 thor-gui.desktop "$HOME/.local/share/applications/thor-gui.desktop"
-if [ ! -f /etc/udev/rules.d/70-thor230.rules ]; then
+# także przy aktualizacji (nowa wersja reguły obejmuje odbiornik 2.4 GHz)
+if ! cmp -s 70-thor230.rules /etc/udev/rules.d/70-thor230.rules; then
     echo "Instaluję regułę udev (wymaga sudo)..."
     sudo install -m644 70-thor230.rules /etc/udev/rules.d/70-thor230.rules
     sudo udevadm control --reload-rules && sudo udevadm trigger

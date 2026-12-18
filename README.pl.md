@@ -21,6 +21,10 @@ i ma wersję z oknem (GUI) oraz z wiersza poleceń (`thorctl`).
 - **Tryb Własny**: osobny kolor dla każdego klawisza, malowanie myszką na rysunku klawiatury –
   pędzel, prostokąt, gradient i zamiana koloru, cofnij/ponów (Ctrl+Z / Ctrl+Y), gotowe grupy
   (WASD, strzałki, F1–F12, cyfry…), zapisywanie i wczytywanie układów
+- **Przemapowanie klawiszy i makra**: każdy klawisz może stać się innym klawiszem, skrótem (Ctrl+C…),
+  klawiszem multimedialnym, przyciskiem myszy, makrem (nagrywanym w programie, z powtórzeniami) albo
+  zostać wyłączony – zapisuje się w klawiaturze
+- **Ustawienia klawiatury**: czas uśpienia w trybie bezprzewodowym, debounce, podwójny klawisz (filtr dublowania), przywracanie ustawień fabrycznych
 - **Profile**: zapisz bieżące podświetlenie pod nazwą i przełączaj jednym kliknięciem – w oknie,
   z ikony w zasobniku albo poleceniem `thorctl profile apply NAZWA`
 - **Zasobnik systemowy i autostart**: program może działać w zasobniku, uruchamiać się razem
@@ -33,15 +37,18 @@ i ma wersję z oknem (GUI) oraz z wiersza poleceń (`thorctl`).
   litewski, bułgarski, niderlandzki, portugalski, niemiecki, francuski i hiszpański
   (domyślnie język systemu)
 
-## Ważne: klawiatura musi być podłączona kablem USB
+## Połączenie: kabel USB albo odbiornik 2,4 GHz
 
-Program steruje klawiaturą tylko wtedy, gdy jest podłączona **kablem USB**.
-Przez odbiornik 2,4 GHz klawiatura używa innego protokołu, który nie jest obsługiwany.
-
-| Jak podłączona | Identyfikator USB | Obsługa |
+| Jak podłączona | Identyfikator USB | Co działa |
 |---|---|---|
-| Kabel USB | `331a:5023` | tak |
-| Odbiornik 2,4 GHz | `3554:fa09` | nie (widoczny tylko w zakładce Informacje) |
+| Kabel USB | `331a:5023` | wszystko |
+| Odbiornik 2,4 GHz | `3554:fa09` | podświetlenie (efekty, kolory, tryb Własny), profile, uśpienie, debounce, podwójny klawisz |
+
+Przemapowanie klawiszy, makra i *Przywróć ustawienia fabryczne* wymagają na razie kabla (nagrania
+programu Genesis przez odbiornik obejmują tylko podświetlenie). Gdy podłączone są oba, używany jest
+kabel. Przez odbiornik klawiatura musi być obudzona – jeśli nie odpowiada, naciśnij dowolny klawisz.
+Poziom baterii pokazuje tylko sama klawiatura (Fn+Enter podświetla klawisze 1–9), więc program go nie
+wyświetla.
 
 ---
 
@@ -221,10 +228,17 @@ albo **Thor 230** z Aplikacji (macOS). Zakładki:
   - *Gradient* – przeciągnij linię, klawisze dostaną przejście od koloru pędzla do *Koloru 2*
   - *Zamień kolor* – kliknij klawisz, jego kolor zmieni się na kolor pędzla na całej klawiaturze
   - prawy przycisk pobiera kolor z klawisza; *Cofnij* / *Ponów* (Ctrl+Z / Ctrl+Y)
+- **Klawisze** – kliknij klawisz na rysunku i wybierz, co ma robić: *Domyślna*, *Inny klawisz / skrót*
+  (z Ctrl/Shift/Alt/Win), *Multimedia*, *Przycisk myszy*, *Makro* (z powtórzeniami), *Fn* albo
+  *Wyłączony*. Edytor makra nagrywa to, co piszesz (razem z przerwami), albo przyjmuje sekwencję
+  tekstem. *Zastosuj* wysyła cały układ do klawiatury, która go pamięta – także na innych komputerach.
 - **Profile** – *Zapisz bieżący jako…* zapamiętuje to, co klawiatura pokazuje teraz (efekt z jego
   ustawieniami albo kolory wszystkich klawiszy w trybie Własnym); dwuklik lub *Zastosuj* przełącza,
   można też zmieniać nazwy i usuwać profile
-- **Informacje o urządzeniu** – model, wersja firmware, połączenie
+- **Informacje o urządzeniu** – model, wersja firmware, połączenie; ustawienia klawiatury: uśpienie
+  w trybie bezprzewodowym (wyłączone, 30 s – 20 min), debounce (Stage 1–5), podwójny klawisz (wyłączony
+  albo 10–127 ms: ponowne wciśnięcie tego samego klawisza w tym czasie jest ignorowane)
+  i *Przywróć ustawienia fabryczne…*
 - **Ustawienia** – język, zasobnik systemowy, autostart, profil stosowany po podłączeniu klawiatury,
   sprawdzanie aktualizacji
 
@@ -270,6 +284,14 @@ thorctl profile save NAZWA               zapisz bieżący stan klawiatury jako p
 thorctl profile apply NAZWA              wyślij profil do klawiatury
 thorctl profile rename STARA NOWA
 thorctl profile delete NAZWA
+thorctl remap list [--all]               przemapowane klawisze (--all: wszystkie)
+thorctl remap set KLAWISZ=AKCJA ...      zmień klawisze i wyślij do klawiatury
+thorctl remap reset [KLAWISZ ...]        przywróć domyślne (wszystkie albo wybrane)
+thorctl macro list | set [NR] NAZWA SEKWENCJA [--delay MS] | delete [NR]
+thorctl sleep [off|30s|1m|90s|2m|3m|4m|5m|10m|15m|20m]   uśpienie w trybie bezprzewodowym (bez wartości: pokaż)
+thorctl debounce [1-5]                   eliminacja drgań styków (bez wartości: pokaż)
+thorctl double-key [off|on|10-127]       ignoruj ponowne wciśnięcie tego samego klawisza przez N ms
+thorctl factory-reset --yes              przywróć ustawienia fabryczne
 thorctl restore PLIK                     przywróć ustawienia z kopii
 thorctl map                              (tylko Linux, dla programistów) mapowanie klawiszy
 --dry-run                                pokaż, co zostałoby wysłane, nic nie zmieniaj
@@ -284,11 +306,24 @@ thorctl perkey set all=000000 wasd=ff0000 arrows=0000ff    # tylko WASD na czerw
 thorctl effect off                                         # wyłącz podświetlenie
 thorctl profile save Gry && thorctl profile apply Gry      # profile
 thorctl status --json | jq -r .effect_name                 # bieżący efekt, np. dla paska stanu
+thorctl remap set capslock=ctrl f12=media:volup pause=off  # Caps Lock jako Ctrl, F12 = głośniej, Pause wyłączony
+thorctl macro set Kopiuj "+ctrl c -ctrl" && thorctl remap set f1=macro:1x2
 ```
 
 Nazwy efektów można pisać bez polskich znaków, skracać (`odd`, `waz`) lub podawać po angielsku.
 
-`--json` działa z `info`, `status`, `effects`, `keys`, `profile …`, `effect`, `perkey` i `restore`.
+Akcje dla `remap set`: klawisz (`A`, `ESC`, `F5`…), skrót (`ctrl+c`, `ctrl+shift+esc`, `win+d`),
+sam modyfikator (`ctrl`, `leftshift`), `off`, `default`, `fn`,
+`media:volup|voldown|mute|playpause|stop|next|prev|mail|calc|browser|computer|wwwhome|wwwsearch`,
+`mouse:left|right|middle|back|forward`, `macro:1` albo `macro:1x3` (3 powtórzenia).
+Sekwencja makra: `A B C` (stuknięcia), `+CTRL C -CTRL` (wciśnij / puść), `200ms` (pauza po poprzednim
+zdarzeniu); `--delay` ustawia pauzę po każdym zdarzeniu (domyślnie 20 ms).
+
+Obecne ograniczenia: jedno makro (nr 1) – z nagrań nie wynika jeszcze, jak klawiatura adresuje kolejne.
+Przypisanie klawisza, skrótu, wyłączenie, *głośniej* i *lewy przycisk myszy* są potwierdzone nagraniami
+USB programu Genesis; pozostałe klawisze multimedialne i przyciski myszy używają tego samego formatu.
+
+`--json` działa z `info`, `status`, `effects`, `keys`, `profile …`, `remap …`, `macro …`, `sleep`, `debounce`, `double-key`, `factory-reset`, `effect`, `perkey` i `restore`.
 Po zmianie wynik zawiera stan `before` i `after` oraz ścieżkę kopii (`backup`).
 Profile to zwykłe pliki JSON, więc można je też edytować ręcznie:
 ```json
@@ -301,8 +336,10 @@ Profile to zwykłe pliki JSON, więc można je też edytować ręcznie:
 ## Rozwiązywanie problemów
 
 **„Nie znaleziono klawiatury”**
-Sprawdź, czy klawiatura jest podłączona **kablem USB**, a nie tylko odbiornikiem.
-Na Linuksie: `lsusb | grep 331a` powinno pokazać `331a:5023`.
+Sprawdź, czy klawiatura jest podłączona kablem USB albo czy odbiornik jest w porcie, a klawiatura
+przełączona na 2,4 GHz i obudzona (naciśnij klawisz). Na Linuksie `lsusb | grep -E "331a|3554"`
+powinno pokazać `331a:5023` (kabel) albo `3554:fa09` (odbiornik). Po aktualizacji zainstaluj
+regułę udev ponownie (`./install.sh`) – obejmuje teraz także odbiornik.
 
 **„Brak dostępu” (Linux)**
 Reguła udev nie jest zainstalowana albo nie zadziałała. Uruchom `./install.sh`
@@ -333,7 +370,8 @@ i wynik `thorctl info`.
 
 Pliki: `backup-*.bin` – kopie ustawień klawiatury sprzed każdej zmiany (zostaje 50 najnowszych),
 `colors_0a.bin` – kolory efektów, `perkey.json` – ostatni układ Własny, `profiles/*.json` – profile
-(`profiles/active` – ostatnio użyty), `gui.json` – ustawienia okna.
+(`profiles/active` – ostatnio użyty), `keymap.json` i `macros.json` – przemapowanie klawiszy i makro
+(klawiatury nie da się o nie zapytać, więc program trzyma kopię), `gui.json` – ustawienia okna.
 
 ---
 

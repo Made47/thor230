@@ -21,6 +21,13 @@ Rectangle {
     // początek operacji myszą - historia zapamiętuje stan sprzed pierwszej zmiany
     signal strokeStarted()
 
+    // Tryb wybierania (zakładka Klawisze): kliknięcie zaznacza klawisz zamiast go malować.
+    property bool selectMode: false
+    property string selected: ""
+    // nazwa klawisza -> krótki opis nowej funkcji (pokazywany na klawiszu)
+    property var marks: ({})
+    signal keyClicked(string name)
+
     readonly property real unit: Math.min(width / 18.5, height / 6.6)
     readonly property real ox: (width - 18.25 * unit) / 2
     readonly property real oy: (height - 6.25 * unit) / 2
@@ -112,7 +119,8 @@ Rectangle {
             height: kb.unit - 4
             radius: 5
             color: "#2b2b2b"
-            border.color: "#555"
+            border.color: kb.selectMode && kb.selected === modelData.name ? "#4ea3ff" : "#555"
+            border.width: kb.selectMode && kb.selected === modelData.name ? 3 : 1
             Rectangle {
                 anchors.fill: parent
                 anchors.margins: 3
@@ -120,9 +128,24 @@ Rectangle {
                 color: parent.fill
                 Text {
                     anchors.centerIn: parent
+                    anchors.verticalCenterOffset: mark.visible ? -kb.unit / 7 : 0
                     text: modelData.label
                     font.pixelSize: Math.max(9, kb.unit / 4.2)
                     color: kb.luminance(parent.color) > 0.55 ? "#000" : "#ddd"
+                }
+                Text {
+                    id: mark
+                    visible: kb.selectMode && text.length > 0
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    anchors.bottom: parent.bottom
+                    anchors.bottomMargin: 1
+                    width: parent.width - 2
+                    horizontalAlignment: Text.AlignHCenter
+                    elide: Text.ElideRight
+                    text: kb.marks[modelData.name] || ""
+                    font.pixelSize: Math.max(8, kb.unit / 5.5)
+                    font.bold: true
+                    color: kb.luminance(parent.color) > 0.55 ? "#000" : "#ffd27a"
                 }
             }
         }
@@ -167,9 +190,13 @@ Rectangle {
     MouseArea {
         anchors.fill: parent
         acceptedButtons: Qt.LeftButton | Qt.RightButton
-        cursorShape: kb.tool === "brush" || kb.tool === "replace" ? Qt.PointingHandCursor : Qt.CrossCursor
+        cursorShape: kb.selectMode || kb.tool === "brush" || kb.tool === "replace" ? Qt.PointingHandCursor : Qt.CrossCursor
         onPressed: (m) => {
             const name = kb.keyAt(m.x, m.y)
+            if (kb.selectMode) {
+                if (name) kb.keyClicked(name)
+                return
+            }
             if (m.button === Qt.RightButton) {
                 if (name) kb.brushPicked(kb.colors[name] || "#000000")
                 return
@@ -187,7 +214,7 @@ Rectangle {
             }
         }
         onPositionChanged: (m) => {
-            if (!(m.buttons & Qt.LeftButton)) return
+            if (kb.selectMode || !(m.buttons & Qt.LeftButton)) return
             if (kb.tool === "brush") kb.paint(kb.keyAt(m.x, m.y))
             else if (kb.dragging) kb.dragTo = Qt.point(m.x, m.y)
         }

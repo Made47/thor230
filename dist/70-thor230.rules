@@ -1,2 +1,5 @@
 # Genesis Thor 230 TKL Wireless - dostęp do interfejsu konfiguracyjnego (hidraw) dla zalogowanego użytkownika
+# kabel USB
 KERNEL=="hidraw*", ATTRS{idVendor}=="331a", ATTRS{idProduct}=="5023", TAG+="uaccess"
+# odbiornik 2.4 GHz
+KERNEL=="hidraw*", ATTRS{idVendor}=="3554", ATTRS{idProduct}=="fa09", TAG+="uaccess"

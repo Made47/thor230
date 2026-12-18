@@ -7,7 +7,7 @@ use crate::{PID, RECEIVER_PID, RECEIVER_VID, VID};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DeviceInfo {
-    /// true = klawiatura na kablu USB (sterowanie działa), false = odbiornik 2.4 GHz.
+    /// true = klawiatura na kablu USB, false = odbiornik 2.4 GHz (działa podświetlenie i ustawienia z bloku konfiguracji).
     pub is_cable: bool,
     pub model: String,
     pub vendor: String,

@@ -32,6 +32,18 @@ Użycie:
     thorctl profile apply NAZWA              wyślij profil do klawiatury
     thorctl profile rename STARA NOWA
     thorctl profile delete NAZWA
+    thorctl remap list [--all]               przemapowane klawisze (--all: wszystkie)
+    thorctl remap set CAPSLOCK=ctrl F1=macro:1 ...   zmień i wyślij do klawiatury
+    thorctl remap reset [KLAWISZ ...]        przywróć domyślne (wszystkie albo wybrane)
+    thorctl remap apply                      wyślij zapisane przemapowanie ponownie
+    thorctl macro list                       makra
+    thorctl macro set [NR] NAZWA SEKWENCJA [--delay MS]
+                                             np. macro set Kopiuj \"+ctrl c -ctrl\" (NR domyślnie 1)
+    thorctl macro delete [NR]                usuń makro (klawisze z nim wracają do domyślnych)
+    thorctl sleep [off|30s|1m|90s|2m|3m|4m|5m|10m|15m|20m]   uśpienie w trybie bezprzewodowym
+    thorctl debounce [1-5]                   eliminacja drgań styków (bez wartości: pokaż)
+    thorctl double-key [off|on|10-127]       „Podwójny klawisz”: ignoruj ponowne wciśnięcie przez N ms
+    thorctl factory-reset --yes              przywróć ustawienia fabryczne (podświetlenie, klawisze, makra)
     thorctl map [--from N] [--timeout S]     mapowanie indeks -> klawisz (tylko Linux, wymaga dostępu do /dev/input)
     thorctl restore PLIK                     przywróć blok konfiguracji z kopii (~/.config/thorctl/backup-*.bin)
     thorctl --version
@@ -44,7 +56,14 @@ Przykłady:
     thorctl effect statyczny --multicolor
     thorctl perkey set all=202020 wasd=ff0000 arrows=0000ff
     thorctl profile save Gry && thorctl profile apply Gry
-    thorctl status --json | jq .effect_name";
+    thorctl status --json | jq .effect_name
+    thorctl remap set capslock=ctrl f12=media:volup pause=off
+    thorctl macro set Podpis \"P O Z D R O W I E N I A\" --delay 20 && thorctl remap set F1=macro:1
+
+Akcje dla remap: A, ctrl+c, ctrl+shift+esc, leftshift, off (wyłączony), default, fn,
+    media:volup|voldown|mute|playpause|stop|next|prev|mail|calc|browser|computer|wwwhome|wwwsearch,
+    mouse:left|right|middle|back|forward, macro:1, macro:1x3 (3 powtórzenia)
+Sekwencja makra: A B (stuknięcia), +CTRL C -CTRL (wciśnij / puść), 200ms (pauza po poprzednim)";
 
 fn main() -> ExitCode {
     let mut args: Vec<String> = std::env::args().skip(1).collect();
@@ -175,15 +194,37 @@ fn run(args: &[String], dry: bool, out: &Out) -> Result<(), Error> {
             let b = dev.read_cfg()?;
             let mut v = state_json(&b);
             v["block"] = json!(thor_core::hid::hex(&b).replace(' ', ""));
+            v["debounce"] = json!(thor_core::hw::debounce(&b));
+            v["sleep_seconds"] = json!(thor_core::hw::sleep(&b));
+            v["double_key_ms"] = json!(thor_core::hw::double_key(&b));
             v["active_profile"] = json!(profiles::active());
             out.emit(v, || {
                 println!("{}", describe(&b));
+                println!("{}", hw_text(&b));
                 println!("blok: {}", thor_core::hid::hex(&b));
             });
         }
         "effect" => cmd_effect(rest, dry, out)?,
         "perkey" => cmd_perkey(rest, dry, out)?,
         "profile" | "profiles" => cmd_profile(rest, dry, out)?,
+        "remap" => cmd_remap(rest, dry, out)?,
+        "macro" | "macros" => cmd_macro(rest, dry, out)?,
+        "sleep" | "debounce" | "double-key" => cmd_hw(cmd, rest, dry, out)?,
+        "factory-reset" => {
+            if !rest.iter().any(|a| a == "--yes") {
+                return Err(Error::Invalid(
+                    "To przywróci ustawienia fabryczne: podświetlenie, kolory, przemapowanie klawiszy, makra, uśpienie \
+                     i debounce. Potwierdź: thorctl factory-reset --yes"
+                        .into(),
+                ));
+            }
+            let dev = Device::open(dry)?;
+            let a = thor_core::hw::factory_reset(&dev)?;
+            if !out.json {
+                println!("Przywrócono ustawienia fabryczne.");
+            }
+            print_applied(out, &a);
+        }
         "restore" => {
             let p = rest.first().ok_or_else(|| Error::Invalid("restore PLIK".into()))?;
             let saved = load_backup(Path::new(p))?;
@@ -253,7 +294,7 @@ fn cmd_info(out: &Out) {
                 println!("  {:18} {} Mb/s, magistrala {} urządzenie {}", "USB", d.speed_mbps, d.bus, d.devnum);
             }
             if !d.is_cable {
-                println!("  (przez odbiornik 2.4 GHz sterowanie podświetleniem nie działa)");
+                println!("  (przez odbiornik działa podświetlenie, uśpienie, debounce i podwójny klawisz;\n   przemapowanie klawiszy, makra i reset ustawień tylko na kablu)");
             }
         }
         println!("\nWersja oprogramowania (thorctl): V{VERSION}");
@@ -471,5 +512,274 @@ fn cmd_profile(args: &[String], dry: bool, out: &Out) -> Result<(), Error> {
         }
         other => return Err(Error::Invalid(format!("Nieznane: profile {other}. Dostępne: list, show, save, apply, rename, delete."))),
     }
+    Ok(())
+}
+
+// ---------------------------------------------------------------- przemapowanie i makra
+
+use thor_core::remap::{self, Action, Macro};
+
+fn remap_json(changes: &BTreeMap<String, Action>, all: bool) -> Value {
+    let mut km: Vec<_> = KEYMAP.to_vec();
+    km.sort_by_key(|&(_, i)| i);
+    Value::Array(
+        km.iter()
+            .filter(|(n, _)| all || changes.contains_key(*n))
+            .map(|&(n, i)| {
+                let a = changes.get(n).copied();
+                json!({
+                    "key": n,
+                    "action": a.unwrap_or(Action::Default).to_string(),
+                    "default": remap::default_action(i).to_string(),
+                    "changed": a.is_some(),
+                })
+            })
+            .collect(),
+    )
+}
+
+fn send_remap(dry: bool, changes: &BTreeMap<String, Action>, macros: &BTreeMap<u8, Macro>) -> Result<(), Error> {
+    let dev = Device::open(dry)?;
+    remap::apply(&dev, changes, macros)
+}
+
+fn cmd_remap(args: &[String], dry: bool, out: &Out) -> Result<(), Error> {
+    let sub = args.first().map(String::as_str).unwrap_or("list");
+    let mut changes = remap::load_changes();
+    let macros = remap::load_macros();
+    match sub {
+        "list" | "ls" => {
+            let all = args.iter().any(|a| a == "--all");
+            out.emit(remap_json(&changes, all), || {
+                if changes.is_empty() && !all {
+                    println!("Wszystkie klawisze działają domyślnie. Zmiana: thorctl remap set KLAWISZ=AKCJA");
+                }
+                let mut km: Vec<_> = KEYMAP.to_vec();
+                km.sort_by_key(|&(_, i)| i);
+                for (n, i) in km {
+                    match changes.get(n) {
+                        Some(a) => println!("* {n:12} -> {a}"),
+                        None if all => println!("  {n:12} -> {}", remap::default_action(i)),
+                        None => {}
+                    }
+                }
+            });
+        }
+        "set" => {
+            let items: Vec<&String> = args[1..].iter().filter(|a| !a.starts_with("--")).collect();
+            if items.is_empty() {
+                return Err(Error::Invalid("remap set KLAWISZ=AKCJA ...".into()));
+            }
+            for item in items {
+                let (k, a) = item
+                    .split_once('=')
+                    .ok_or_else(|| Error::Invalid(format!("'{item}': oczekiwano KLAWISZ=AKCJA")))?;
+                let keys = resolve_keys(k)?;
+                let action: Action = a.parse()?;
+                for i in keys {
+                    let name = KEYMAP.iter().find(|&&(_, x)| x == i).map(|&(n, _)| n.to_string()).unwrap_or_default();
+                    if action == Action::Default || action == remap::default_action(i) {
+                        changes.remove(&name);
+                    } else {
+                        changes.insert(name, action);
+                    }
+                }
+            }
+            send_remap(dry, &changes, &macros)?;
+            if !dry {
+                remap::save_changes(&changes)?;
+            }
+            out.emit(remap_json(&changes, false), || {
+                println!("Wysłano. Przemapowane klawisze:");
+                for (k, a) in &changes {
+                    println!("  {k:12} -> {a}");
+                }
+            });
+        }
+        "reset" => {
+            let keys: Vec<&String> = args[1..].iter().filter(|a| !a.starts_with("--")).collect();
+            if keys.is_empty() {
+                changes.clear();
+            } else {
+                for k in keys {
+                    for i in resolve_keys(k)? {
+                        if let Some(&(n, _)) = KEYMAP.iter().find(|&&(_, x)| x == i) {
+                            changes.remove(n);
+                        }
+                    }
+                }
+            }
+            send_remap(dry, &changes, &macros)?;
+            if !dry {
+                remap::save_changes(&changes)?;
+            }
+            out.emit(remap_json(&changes, false), || println!("Przywrócono. Przemapowanych klawiszy: {}", changes.len()));
+        }
+        "apply" => {
+            send_remap(dry, &changes, &macros)?;
+            out.emit(remap_json(&changes, false), || println!("Wysłano zapisane przemapowanie ({} klawiszy).", changes.len()));
+        }
+        other => return Err(Error::Invalid(format!("Nieznane: remap {other}. Dostępne: list, set, reset, apply."))),
+    }
+    Ok(())
+}
+
+fn macro_json(id: u8, m: &Macro) -> Value {
+    json!({ "id": id, "name": m.name, "sequence": m.sequence(), "events": m.events })
+}
+
+fn cmd_macro(args: &[String], dry: bool, out: &Out) -> Result<(), Error> {
+    let sub = args.first().map(String::as_str).unwrap_or("list");
+    let mut macros = remap::load_macros();
+    let mut changes = remap::load_changes();
+    // opcjonalny numer makra jako pierwszy argument
+    let (id, rest): (u8, &[String]) = match args.get(1).and_then(|a| a.parse::<u8>().ok()) {
+        Some(n) => (n, &args[2..]),
+        None => (1, args.get(1..).unwrap_or(&[])),
+    };
+    if !(1..=remap::MACRO_SLOTS).contains(&id) {
+        return Err(Error::Invalid("Na razie obsługiwane jest tylko makro nr 1.".into()));
+    }
+    match sub {
+        "list" | "ls" | "show" => {
+            let v: Vec<Value> = macros.iter().map(|(i, m)| macro_json(*i, m)).collect();
+            out.emit(Value::Array(v), || {
+                if macros.is_empty() {
+                    println!("Brak makr. Nowe: thorctl macro set NAZWA \"A B C\"");
+                }
+                for (i, m) in &macros {
+                    let keys: Vec<&String> = changes
+                        .iter()
+                        .filter(|(_, a)| matches!(a, Action::Macro { id, .. } if id == i))
+                        .map(|(k, _)| k)
+                        .collect();
+                    let on = if keys.is_empty() {
+                        "nieprzypisane".to_string()
+                    } else {
+                        keys.iter().map(|k| k.as_str()).collect::<Vec<_>>().join(", ")
+                    };
+                    println!("{i}: {} ({on})\n   {}", m.name, m.sequence());
+                }
+            });
+        }
+        "set" => {
+            let delay = opt(args, "--delay")?
+                .map(|s| s.parse::<u16>())
+                .transpose()
+                .map_err(|_| Error::Invalid("--delay: liczba ms 0-65535".into()))?
+                .unwrap_or(20);
+            let plain: Vec<&String> = {
+                let mut v = vec![];
+                let mut skip = false;
+                for a in rest {
+                    if skip {
+                        skip = false;
+                        continue;
+                    }
+                    if a == "--delay" {
+                        skip = true;
+                        continue;
+                    }
+                    v.push(a);
+                }
+                v
+            };
+            let [name, seq] = plain[..] else {
+                return Err(Error::Invalid("macro set [NR] NAZWA \"SEKWENCJA\" [--delay MS]".into()));
+            };
+            let m = Macro::from_sequence(name, seq, delay)?;
+            macros.insert(id, m.clone());
+            // wysyłamy od razu, jeśli makro jest już gdzieś przypisane
+            let assigned = changes.values().any(|a| matches!(a, Action::Macro { id: x, .. } if *x == id));
+            if assigned {
+                send_remap(dry, &changes, &macros)?;
+            }
+            if !dry {
+                remap::save_macros(&macros)?;
+            }
+            out.emit(macro_json(id, &m), || {
+                println!("Makro {id}: {} (zdarzenia: {})", m.name, m.events.len());
+                if !assigned {
+                    println!("Przypisz je do klawisza: thorctl remap set F1=macro:{id}");
+                }
+            });
+        }
+        "delete" | "rm" => {
+            if macros.remove(&id).is_none() {
+                return Err(Error::Invalid(format!("Nie ma makra {id}.")));
+            }
+            let before = changes.len();
+            changes.retain(|_, a| !matches!(a, Action::Macro { id: x, .. } if *x == id));
+            if changes.len() != before {
+                send_remap(dry, &changes, &macros)?;
+            }
+            if !dry {
+                remap::save_macros(&macros)?;
+                remap::save_changes(&changes)?;
+            }
+            out.emit(json!({"deleted": id}), || println!("Usunięto makro {id}."));
+        }
+        other => return Err(Error::Invalid(format!("Nieznane: macro {other}. Dostępne: list, set, delete."))),
+    }
+    Ok(())
+}
+
+fn hw_text(b: &Config) -> String {
+    format!(
+        "debounce {}, uśpienie {}, podwójny klawisz {}",
+        thor_core::hw::debounce(b),
+        thor_core::hw::sleep_text(thor_core::hw::sleep(b)),
+        thor_core::hw::double_key(b).map_or("off".to_string(), |ms| format!("{ms} ms"))
+    )
+}
+
+fn cmd_hw(cmd: &str, args: &[String], dry: bool, out: &Out) -> Result<(), Error> {
+    use thor_core::hw::{self, HwChange};
+    let show = |b: &Config| {
+        json!({
+            "debounce": hw::debounce(b),
+            "sleep": hw::sleep_text(hw::sleep(b)),
+            "sleep_seconds": hw::sleep(b),
+            "double_key_ms": hw::double_key(b),
+        })
+    };
+    // wartość sprawdzana przed otwarciem klawiatury
+    let change = match args.iter().find(|a| !a.starts_with("--")) {
+        None => None,
+        Some(v) if cmd == "sleep" => Some(HwChange { sleep: Some(hw::parse_sleep(v)?), ..Default::default() }),
+        Some(v) if cmd == "double-key" => {
+            let dk = match v.to_lowercase().as_str() {
+                "off" | "0" => None,
+                "on" => Some(10),
+                n => Some(
+                    n.trim_end_matches("ms")
+                        .parse::<u8>()
+                        .ok()
+                        .filter(|ms| hw::DOUBLE_KEY_RANGE.contains(ms))
+                        .ok_or_else(|| Error::Invalid("Podwójny klawisz: off, on albo 10-127 (ms).".into()))?,
+                ),
+            };
+            Some(HwChange { double_key: Some(dk), ..Default::default() })
+        }
+        Some(v) => {
+            let d = v.parse::<u8>().ok().filter(|d| (1..=5).contains(d)).ok_or_else(|| Error::Invalid("Debounce: 1-5".into()))?;
+            Some(HwChange { debounce: Some(d), ..Default::default() })
+        }
+    };
+    let dev = Device::open(dry)?;
+    let Some(change) = change else {
+        let b = dev.read_cfg()?;
+        out.emit(show(&b), || println!("{}", hw_text(&b)));
+        return Ok(());
+    };
+    let a = hw::apply(&dev, change)?;
+    let mut j = show(&a.after);
+    j["backup"] = json!(a.backup.as_ref().map(|p| p.display().to_string()));
+    out.emit(j, || {
+        println!("{}", hw_text(&a.after));
+        if let Some(b) = &a.backup {
+            println!("Kopia konfiguracji: {}", b.display());
+        }
+    });
     Ok(())
 }
