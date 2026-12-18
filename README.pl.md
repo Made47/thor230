@@ -11,6 +11,9 @@ i ma wersję z oknem (GUI) oraz z wiersza poleceń (`thorctl`).
 > oryginał, i przed każdą zmianą zapisuje kopię ustawień klawiatury. Mimo to używasz go na własną
 > odpowiedzialność.
 
+> **Stworzone z pomocą AI:** ta aplikacja (kod, analiza protokołu i dokumentacja) powstała przy
+> pomocy sztucznej inteligencji (Claude od Anthropic), a autor ją sprawdził i przetestował.
+
 ## Co potrafi
 
 - **16 efektów** podświetlenia (Statyczny, Oddychający, Neonowy, Fala sinusoidalna, Wąż, Radar…)

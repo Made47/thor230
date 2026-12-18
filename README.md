@@ -10,6 +10,9 @@ and comes with a graphical interface (GUI) and a command-line tool (`thorctl`).
 > USB traffic of the official app. The program only sends the same commands the official app sends,
 > and it saves a backup of the keyboard settings before every change. Still, use it at your own risk.
 
+> **Built with AI:** this application (code, protocol analysis and documentation) was created with
+> the help of artificial intelligence (Claude by Anthropic) and reviewed and tested by the author.
+
 ## Features
 
 - **16 lighting effects** (Static, Breathing, Neon, Sine Wave, Snake, Radar…) with adjustable
