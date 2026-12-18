@@ -50,18 +50,30 @@ Ready-to-use files are in **[Releases](../../releases/latest)** (right side of t
 | System | Intel / AMD PCs (x86-64) | ARM64 computers |
 |---|---|---|
 | Linux | `thor230-linux-x86_64.tar.gz` | `thor230-linux-aarch64.tar.gz` |
-| Windows 10 / 11 | `thor230-windows-x86_64.zip` | `thor230-windows-arm64.zip` (experimental) |
+| Windows 10 / 11 | `thor230-windows-x86_64-setup.exe` (installer) or `.zip` | `thor230-windows-arm64-setup.exe` or `.zip` (experimental) |
 | macOS 12 or newer | `thor230-macos-x86_64.dmg` (Intel) | `thor230-macos-arm64.dmg` (Apple M1/M2/M3/M4) |
 
 ### Windows
 
-1. Extract the `.zip` file anywhere.
-2. Run `thor-gui.exe`.
-3. The program is not code-signed, so Windows may show a SmartScreen warning:
-   click **More info → Run anyway**.
-4. If you get an error about a missing `VCRUNTIME140.dll`, install the
-   [Microsoft Visual C++ Redistributable](https://aka.ms/vc14/vc_redist.x64.exe)
-   (on ARM64 PCs: [ARM64 version](https://aka.ms/vc14/vc_redist.arm64.exe)).
+**Installer (recommended):** run `thor230-windows-x86_64-setup.exe`.
+
+- By default it installs for the current user only (no administrator rights needed) into
+  `%LOCALAPPDATA%\Programs\Thor 230`; on the first page you can choose to install for all users.
+- Optional: desktop shortcut, start with Windows (in the tray), add `thorctl` to `PATH`.
+- If the system is missing the Microsoft Visual C++ Runtime, the installer installs it
+  (Windows will ask for permission).
+- Installing a newer version over the old one is an update – settings and profiles are kept.
+- Uninstall from **Settings → Apps** like any other program; your settings in `%APPDATA%\thorctl`
+  are left in place.
+- The installer speaks 15 languages and picks the language of Windows.
+
+**Without installing:** extract the `.zip` file anywhere and run `thor-gui.exe`. If you get an
+error about a missing `VCRUNTIME140.dll`, install the
+[Microsoft Visual C++ Redistributable](https://aka.ms/vc14/vc_redist.x64.exe)
+(on ARM64 PCs: [ARM64 version](https://aka.ms/vc14/vc_redist.arm64.exe)).
+
+The program is not code-signed, so Windows may show a SmartScreen warning:
+click **More info → Run anyway**.
 
 Close the official Genesis app if it is running – both at once may interfere with each other.
 
@@ -332,7 +344,7 @@ profiles (`profiles/active` – the last used one), `gui.json` – GUI settings.
 | `thorctl` | command-line tool |
 | `thor-gui` | Qt 6 / QML GUI using [cxx-qt](https://github.com/KDAB/cxx-qt); `cpp/app.cpp` starts the app (tray icon, single instance) |
 | `openrgb` | native [OpenRGB](openrgb/README.md) controller (C++) and its protocol test |
-| `dist`, `packaging` | udev rule, menu shortcut, Linux/macOS packaging files |
+| `dist`, `packaging` | udev rule, menu shortcut, Linux/macOS packaging files, Windows installer (`packaging/windows/thor230.iss`, Inno Setup) |
 | `.github/workflows/build.yml` | automatic builds for 6 platforms |
 
 Keyboard access: `hidraw` on Linux (no extra libraries), [hidapi](https://crates.io/crates/hidapi)

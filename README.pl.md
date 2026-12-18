@@ -52,18 +52,30 @@ Gotowe pliki są w zakładce **[Releases](../../releases/latest)** (po prawej st
 | System | Komputery z Intel / AMD (x86-64) | Komputery ARM64 |
 |---|---|---|
 | Linux | `thor230-linux-x86_64.tar.gz` | `thor230-linux-aarch64.tar.gz` |
-| Windows 10 / 11 | `thor230-windows-x86_64.zip` | `thor230-windows-arm64.zip` (eksperymentalnie) |
+| Windows 10 / 11 | `thor230-windows-x86_64-setup.exe` (instalator) albo `.zip` | `thor230-windows-arm64-setup.exe` albo `.zip` (eksperymentalnie) |
 | macOS 12 lub nowszy | `thor230-macos-x86_64.dmg` (Intel) | `thor230-macos-arm64.dmg` (Apple M1/M2/M3/M4) |
 
 ### Windows
 
-1. Rozpakuj plik `.zip` w dowolnym miejscu.
-2. Uruchom `thor-gui.exe`.
-3. Program nie jest podpisany certyfikatem, więc Windows może pokazać ostrzeżenie SmartScreen:
-   kliknij **Więcej informacji → Uruchom mimo to**.
-4. Jeśli pojawi się błąd o brakującym `VCRUNTIME140.dll`, zainstaluj
-   [Microsoft Visual C++ Redistributable](https://aka.ms/vc14/vc_redist.x64.exe)
-   (na komputerach ARM64: [wersja ARM64](https://aka.ms/vc14/vc_redist.arm64.exe)).
+**Instalator (zalecany):** uruchom `thor230-windows-x86_64-setup.exe`.
+
+- Domyślnie instaluje program tylko dla bieżącego użytkownika (bez uprawnień administratora)
+  w `%LOCALAPPDATA%\Programs\Thor 230`; na pierwszej stronie można wybrać instalację dla wszystkich.
+- Opcjonalnie: skrót na pulpicie, uruchamianie razem z Windows (w zasobniku), `thorctl` w `PATH`.
+- Jeśli w systemie brakuje Microsoft Visual C++ Runtime, instalator go doinstaluje
+  (Windows zapyta o zgodę).
+- Instalacja nowszej wersji na starą to aktualizacja – ustawienia i profile zostają.
+- Odinstalowanie jak każdego programu: **Ustawienia → Aplikacje**; ustawienia w `%APPDATA%\thorctl`
+  zostają na dysku.
+- Instalator ma 15 języków i sam wybiera język Windows.
+
+**Bez instalacji:** rozpakuj plik `.zip` w dowolnym miejscu i uruchom `thor-gui.exe`. Jeśli pojawi się
+błąd o brakującym `VCRUNTIME140.dll`, zainstaluj
+[Microsoft Visual C++ Redistributable](https://aka.ms/vc14/vc_redist.x64.exe)
+(na komputerach ARM64: [wersja ARM64](https://aka.ms/vc14/vc_redist.arm64.exe)).
+
+Program nie jest podpisany certyfikatem, więc Windows może pokazać ostrzeżenie SmartScreen:
+kliknij **Więcej informacji → Uruchom mimo to**.
 
 Zamknij oryginalny program Genesis, jeśli działa – oba naraz mogą sobie przeszkadzać.
 
@@ -335,7 +347,7 @@ Pliki: `backup-*.bin` – kopie ustawień klawiatury sprzed każdej zmiany (zost
 | `thorctl` | program w wierszu poleceń |
 | `thor-gui` | okno w Qt 6 / QML przez [cxx-qt](https://github.com/KDAB/cxx-qt); `cpp/app.cpp` uruchamia program (ikona w zasobniku, jedna kopia) |
 | `openrgb` | natywny kontroler [OpenRGB](openrgb/README.md) (C++) i jego test protokołu |
-| `dist`, `packaging` | reguła udev, skrót do menu, pliki do paczek Linux/macOS |
+| `dist`, `packaging` | reguła udev, skrót do menu, pliki do paczek Linux/macOS, instalator Windows (`packaging/windows/thor230.iss`, Inno Setup) |
 | `.github/workflows/build.yml` | automatyczne budowanie paczek dla 6 platform |
 
 Dostęp do klawiatury: na Linuksie przez `hidraw` (bez dodatkowych bibliotek),

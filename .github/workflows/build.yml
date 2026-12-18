@@ -1,6 +1,7 @@
 # Budowanie thorctl + thor-gui na Linux / Windows / macOS (x86-64 i ARM64).
 # Uruchamia się przy każdym pushu, ręcznie (Actions → Build → Run workflow)
-# oraz przy tagu v* (np. v1.0.0) – wtedy paczki trafiają też do GitHub Release.
+# oraz przy tagu v* (np. v1.1.0) – wtedy paczki trafiają też do GitHub Release.
+# Windows: paczka .zip (bez instalacji) i instalator -setup.exe (Inno Setup).
 name: Build
 
 on:
@@ -24,6 +25,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - run: cargo test -p thor-core -p thorctl
+      - name: Kontroler OpenRGB – ramki zgodne z nagraniami USB
+        run: bash openrgb/tests/run.sh
 
   linux:
     needs: test
@@ -70,6 +73,7 @@ jobs:
           - { runner: windows-11-arm,  arch: arm64,  qt_host: windows_arm64, qt_arch: win64_msvc2022_arm64, experimental: true }
     runs-on: ${{ matrix.runner }}
     continue-on-error: ${{ matrix.experimental }}
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -88,10 +92,35 @@ jobs:
           Copy-Item target/release/thorctl.exe, target/release/thor-gui.exe, README.md $N/
           windeployqt --release --qmldir thor-gui/qml --no-translations --no-system-d3d-compiler "$N/thor-gui.exe"
           Compress-Archive -Path $N -DestinationPath "$N.zip"
+      - name: Instalator (Inno Setup)
+        shell: pwsh
+        run: |
+          $N = "thor230-windows-${{ matrix.arch }}"
+          $vc = if ("${{ matrix.arch }}" -eq "arm64") { "arm64" } else { "x64" }
+          # Microsoft Visual C++ Runtime - instalator uruchomi go tylko, gdy w systemie brakuje aktualnej wersji
+          Invoke-WebRequest "https://aka.ms/vs/17/release/vc_redist.$vc.exe" -OutFile "vc_redist.$vc.exe"
+          # najnowszy Inno Setup (obraz runnera może mieć starszy albo żadnego)
+          if (Get-Command choco -ErrorAction SilentlyContinue) {
+            choco upgrade innosetup -y --no-progress
+          }
+          $iscc = Get-ChildItem "C:\Program Files*\Inno Setup*\ISCC.exe" -ErrorAction SilentlyContinue |
+                  Sort-Object FullName -Descending | Select-Object -First 1
+          if (-not $iscc) {
+            Invoke-WebRequest "https://jrsoftware.org/download.php/is.exe" -OutFile innosetup.exe
+            Start-Process innosetup.exe -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /ALLUSERS" -Wait
+            $iscc = Get-ChildItem "C:\Program Files*\Inno Setup*\ISCC.exe" | Sort-Object FullName -Descending | Select-Object -First 1
+          }
+          Write-Host "Inno Setup: $($iscc.FullName)"
+          $ver = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
+          & $iscc.FullName "/DAppVersion=$ver" "/DArch=${{ matrix.arch }}" "/DSourceDir=$PWD\$N" `
+            "/DVCRedist=$PWD\vc_redist.$vc.exe" "/O$PWD" packaging\windows\thor230.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC: błąd $LASTEXITCODE" }
       - uses: actions/upload-artifact@v4
         with:
           name: thor230-windows-${{ matrix.arch }}
-          path: thor230-windows-${{ matrix.arch }}.zip
+          path: |
+            thor230-windows-${{ matrix.arch }}.zip
+            thor230-windows-${{ matrix.arch }}-setup.exe
 
   macos:
     needs: test
@@ -99,9 +128,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { runner: macos-15-intel, arch: x86_64 }
-          - { runner: macos-15,       arch: arm64 }
+          - { runner: macos-15-intel, arch: x86_64, experimental: false }
+          # macOS ARM64: GitHub bywa bez wolnych maszyn - wtedy wydanie powstaje bez tej paczki
+          - { runner: macos-15,       arch: arm64,  experimental: true }
     runs-on: ${{ matrix.runner }}
+    continue-on-error: ${{ matrix.experimental }}
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
