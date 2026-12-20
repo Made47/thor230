@@ -58,22 +58,31 @@ Gotowe pliki są w zakładce **[Releases](../../releases/latest)** (po prawej st
 
 | System | Komputery z Intel / AMD (x86-64) | Komputery ARM64 |
 |---|---|---|
-| Linux | `thor230-linux-x86_64.tar.gz` | `thor230-linux-aarch64.tar.gz` |
+| Linux – Ubuntu 24.04+, Debian 13+, Mint 22+ | `thor230-linux-x86_64.deb` | `thor230-linux-aarch64.deb` |
+| Linux – Arch, Manjaro, EndeavourOS | `thor230-linux-x86_64.PKGBUILD` (+ `-pacman.tar.gz`) | `thor230-linux-aarch64.PKGBUILD` |
+| Linux – dowolna dystrybucja | `thor230-linux-x86_64.AppImage` albo `.tar.gz` | `thor230-linux-aarch64.AppImage` albo `.tar.gz` |
 | Windows 10 / 11 | `thor230-windows-x86_64-setup.exe` (instalator) albo `.zip` | `thor230-windows-arm64-setup.exe` albo `.zip` (eksperymentalnie) |
-| macOS 12 lub nowszy | `thor230-macos-x86_64.dmg` (Intel) | `thor230-macos-arm64.dmg` (Apple M1/M2/M3/M4) |
+| macOS 12 lub nowszy | `thor230-macos-x86_64.dmg` (Intel) albo `.app.zip` | `thor230-macos-arm64.dmg` (Apple M1/M2/M3/M4) albo `.app.zip` |
+
+Wszystkie paczki buduje GitHub Actions za pomocą
+[cargo-packager](https://github.com/crabnebula-dev/cargo-packager).
 
 ### Windows
 
 **Instalator (zalecany):** uruchom `thor230-windows-x86_64-setup.exe`.
 
-- Domyślnie instaluje program tylko dla bieżącego użytkownika (bez uprawnień administratora)
-  w `%LOCALAPPDATA%\Programs\Thor 230`; na pierwszej stronie można wybrać instalację dla wszystkich.
-- Opcjonalnie: skrót na pulpicie, uruchamianie razem z Windows (w zasobniku), `thorctl` w `PATH`.
+- Instaluje program dla bieżącego użytkownika (bez uprawnień administratora)
+  w `%LOCALAPPDATA%\Programs\Thor 230` – katalog można zmienić.
+- Na stronie **Dodatkowe opcje**: uruchamianie razem z Windows (w zasobniku) i **dodanie `thorctl`
+  do `PATH`** (potem otwórz nowe okno terminala); na ostatniej stronie: skrót na pulpicie.
+- Wersja zainstalowana starym instalatorem (do 1.2.0) jest najpierw usuwana automatycznie.
+- Instalacja bez okien: `thor230-windows-x86_64-setup.exe /S` – z `/AUTOSTART` i/lub `/ADDTOPATH`
+  dla opcji powyżej.
 - Jeśli w systemie brakuje Microsoft Visual C++ Runtime, instalator go doinstaluje
   (Windows zapyta o zgodę).
 - Instalacja nowszej wersji na starą to aktualizacja – ustawienia i profile zostają.
 - Odinstalowanie jak każdego programu: **Ustawienia → Aplikacje**; ustawienia w `%APPDATA%\thorctl`
-  zostają na dysku.
+  zostają na dysku, chyba że w deinstalatorze zaznaczysz **Usuń ustawienia i profile programu**.
 - Instalator ma 15 języków i sam wybiera język Windows.
 
 **Bez instalacji:** rozpakuj plik `.zip` w dowolnym miejscu i uruchom `thor-gui.exe`. Jeśli pojawi się
@@ -88,7 +97,8 @@ Zamknij oryginalny program Genesis, jeśli działa – oba naraz mogą sobie prz
 
 ### macOS
 
-1. Otwórz plik `.dmg` i przeciągnij **Thor 230** do folderu **Aplikacje**.
+1. Otwórz plik `.dmg` i przeciągnij **Thor 230** do folderu **Aplikacje**
+   (albo rozpakuj `thor230-macos-*.app.zip` i przenieś tam **Thor 230.app** samodzielnie).
 2. Aplikacja nie jest podpisana przez Apple, więc za pierwszym razem kliknij ją
    **prawym przyciskiem → Otwórz → Otwórz**. Jeśli to nie pomaga, w Terminalu:
    ```bash
@@ -101,7 +111,37 @@ Program w wierszu poleceń jest w środku aplikacji: `/Applications/Thor 230.app
 
 ### Linux
 
-Gotowa paczka potrzebuje biblioteki Qt 6 z Twojej dystrybucji:
+**Ubuntu / Debian / Linux Mint (`.deb`)** – Qt doinstaluje się samo jako zależność:
+```bash
+sudo apt install ./thor230-linux-x86_64.deb
+```
+
+**Arch / Manjaro / EndeavourOS (pacman)** – pobierz plik `.PKGBUILD` (archiwum `-pacman.tar.gz`
+`makepkg` pobierze sam, możesz też położyć je obok):
+```bash
+mkdir thor230 && cd thor230
+mv ~/Pobrane/thor230-linux-x86_64.PKGBUILD PKGBUILD
+makepkg -si
+```
+
+Paczki `.deb` i pacman instalują `thor-gui` i `thorctl` w `/usr/bin`, skrót do menu i regułę udev.
+**Po instalacji odłącz i podłącz ponownie kabel klawiatury.**
+
+**AppImage (dowolna dystrybucja, Qt w środku):**
+```bash
+chmod +x thor230-linux-x86_64.AppImage
+./thor230-linux-x86_64.AppImage
+```
+AppImage nie zainstaluje reguły udev – bez niej klawiatura działa tylko z `sudo`. Zainstaluj ją raz
+(okno programu pokazuje to polecenie, gdy nie ma dostępu do klawiatury):
+```bash
+printf '%s\n' 'KERNEL=="hidraw*", ATTRS{idVendor}=="331a", ATTRS{idProduct}=="5023", TAG+="uaccess"' \
+  'KERNEL=="hidraw*", ATTRS{idVendor}=="3554", ATTRS{idProduct}=="fa09", TAG+="uaccess"' \
+  | sudo tee /etc/udev/rules.d/70-thor230.rules
+sudo udevadm control --reload-rules && sudo udevadm trigger
+```
+
+**`.tar.gz` z `install.sh` (np. Fedora)** – potrzebuje biblioteki Qt 6 z Twojej dystrybucji:
 
 | Dystrybucja | Polecenie |
 |---|---|
@@ -385,7 +425,7 @@ Pliki: `backup-*.bin` – kopie ustawień klawiatury sprzed każdej zmiany (zost
 | `thorctl` | program w wierszu poleceń |
 | `thor-gui` | okno w Qt 6 / QML przez [cxx-qt](https://github.com/KDAB/cxx-qt); `cpp/app.cpp` uruchamia program (ikona w zasobniku, jedna kopia) |
 | `openrgb` | natywny kontroler [OpenRGB](openrgb/README.md) (C++) i jego test protokołu |
-| `dist`, `packaging` | reguła udev, skrót do menu, pliki do paczek Linux/macOS, instalator Windows (`packaging/windows/thor230.iss`, Inno Setup) |
+| `dist`, `packaging` | reguła udev, skrót do menu, ikony, pliki dla [cargo-packager](https://github.com/crabnebula-dev/cargo-packager): szablon instalatora Windows (`packaging/windows/installer.nsi`, NSIS) z 15 językami (`packaging/windows/nsis`), `Info.plist` dla macOS, skrót do menu dla `.deb` |
 | `.github/workflows/build.yml` | automatyczne budowanie paczek dla 6 platform |
 
 Dostęp do klawiatury: na Linuksie przez `hidraw` (bez dodatkowych bibliotek),
@@ -417,11 +457,30 @@ Brakujące tłumaczenia są pokazywane po angielsku.
 
 Zmień `version` w głównym `Cargo.toml`, a potem:
 ```bash
-git commit -am "Wersja 1.1.1"
-git tag v1.1.1
+git commit -am "Wersja 1.3.0"
+git tag v1.3.0
 git push && git push --tags
 ```
 GitHub Actions zbuduje paczki dla wszystkich systemów i doda je do zakładki Releases.
+
+### Budowanie paczek u siebie
+
+Paczki robi [cargo-packager](https://github.com/crabnebula-dev/cargo-packager);
+konfiguracja jest w `thor-gui/Cargo.toml` (`[package.metadata.packager]`).
+```bash
+cargo install cargo-packager --locked
+cargo build --release
+cd thor-gui
+cargo packager --release -f deb -f pacman     # Linux; wynik w target/packages
+```
+- **AppImage:** ustaw `QMAKE` (np. `/usr/lib/qt6/bin/qmake`) i `QML_SOURCES_PATHS=$PWD/qml`,
+  potem `cargo packager --release -f appimage` (Qt dołącza wtyczka Qt do linuxdeploy).
+- **Instalator Windows:** najpierw `windeployqt --release --qmldir thor-gui/qml --dir target\qtdeploy
+  target\release\thor-gui.exe` (pliki Qt trafią obok `thor-gui.exe`); opcjonalnie ustaw
+  `THOR230_VCREDIST` na ścieżkę do `vc_redist.x64.exe`, żeby dołączyć Visual C++ Runtime;
+  potem `cargo packager --release -f nsis`. Hook potrzebuje `sh` (Git for Windows).
+- **macOS:** `cargo packager --release -f app -f dmg` – przed zrobieniem `.dmg`
+  `packaging/qt-deploy-hook.sh` uruchamia `macdeployqt` na aplikacji i podpisuje ją ad-hoc.
 
 ### Wygląd okna
 

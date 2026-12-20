@@ -15,3 +15,90 @@ sys-locale = "0.3"
 
 [build-dependencies]
 cxx-qt-build = "0.10"
+
+# Paczki instalacyjne: cargo-packager (https://github.com/crabnebula-dev/cargo-packager)
+#   cargo install cargo-packager --locked
+#   cargo build --release
+#   cargo packager --release -f <format>
+# Formaty: nsis (Windows, instalator .exe), app i dmg (macOS), deb, appimage i pacman (Linux).
+# Biblioteki Qt przygotowuje wcześniej GitHub Actions (patrz .github/workflows/build.yml):
+# Windows - windeployqt do target/qtdeploy (trafia obok thor-gui.exe),
+# macOS - macdeployqt w packaging/qt-deploy-hook.sh (uruchamiany przed .dmg),
+# AppImage - wtyczka linuxdeploy-plugin-qt; deb i pacman korzystają z Qt z systemu.
+# Ścieżki są względne do katalogu thor-gui/.
+[package.metadata.packager]
+product-name = "Thor 230"
+identifier = "pl.thor230.gui"
+publisher = "Made47"
+authors = ["Made47"]
+homepage = "https://github.com/Made47/thor230"
+description = "Lighting, key remapping and macros for the Genesis Thor 230 TKL Wireless keyboard"
+copyright = "Made47, MIT License"
+category = "Utility"
+out-dir = "../target/packages"
+binaries = [
+    { path = "thor-gui", main = true },
+    { path = "thorctl", main = false },
+]
+icons = [
+    "../packaging/icons/32x32.png",
+    "../packaging/icons/64x64.png",
+    "../packaging/icons/128x128.png",
+    "../packaging/icons/256x256.png",
+]
+# Biblioteki Qt po windeployqt / macdeployqt; na Linuksie katalogu nie ma, więc nic nie jest dodawane.
+resources = [{ src = "../target/qtdeploy", target = "." }]
+before-each-package-command = "sh ../packaging/qt-deploy-hook.sh"
+
+[package.metadata.packager.nsis]
+template = "../packaging/windows/installer.nsi"
+installer-icon = "../packaging/windows/thor230.ico"
+installer-mode = "currentUser"
+display-language-selector = true
+languages = [
+    "English", "Polish", "Czech", "Slovak", "Ukrainian", "Russian", "Romanian", "Hungarian",
+    "Lithuanian", "Bulgarian", "Dutch", "Portuguese", "German", "French", "Spanish",
+]
+# Ustawienia, profile i kopie zapasowe - deinstalator pyta (domyślnie nie), czy je usunąć
+appdata-paths = ["$APPDATA/thorctl"]
+
+[package.metadata.packager.nsis.custom-language-file]
+English = "../packaging/windows/nsis/English.nsh"
+Polish = "../packaging/windows/nsis/Polish.nsh"
+Czech = "../packaging/windows/nsis/Czech.nsh"
+Slovak = "../packaging/windows/nsis/Slovak.nsh"
+Ukrainian = "../packaging/windows/nsis/Ukrainian.nsh"
+Russian = "../packaging/windows/nsis/Russian.nsh"
+Romanian = "../packaging/windows/nsis/Romanian.nsh"
+Hungarian = "../packaging/windows/nsis/Hungarian.nsh"
+Lithuanian = "../packaging/windows/nsis/Lithuanian.nsh"
+Bulgarian = "../packaging/windows/nsis/Bulgarian.nsh"
+Dutch = "../packaging/windows/nsis/Dutch.nsh"
+Portuguese = "../packaging/windows/nsis/Portuguese.nsh"
+German = "../packaging/windows/nsis/German.nsh"
+French = "../packaging/windows/nsis/French.nsh"
+Spanish = "../packaging/windows/nsis/Spanish.nsh"
+
+[package.metadata.packager.macos]
+minimum-system-version = "12.0"
+info-plist-path = "../packaging/macos/Info.plist"
+
+[package.metadata.packager.deb]
+package-name = "thor230"
+section = "utils"
+desktop-template = "../packaging/linux/thor-gui.desktop.hbs"
+depends = [
+    "libqt6core6t64 | libqt6core6", "libqt6gui6t64 | libqt6gui6", "libqt6widgets6t64 | libqt6widgets6",
+    "libqt6network6t64 | libqt6network6", "libqt6qml6", "libqt6quick6",
+    "qml6-module-qtquick", "qml6-module-qtquick-controls", "qml6-module-qtquick-layouts",
+    "qml6-module-qtquick-window", "qml6-module-qtquick-dialogs", "qml6-module-qtquick-templates",
+    "qml6-module-qtqml-workerscript",
+]
+files = { "../dist/70-thor230.rules" = "/usr/lib/udev/rules.d/70-thor230.rules" }
+
+[package.metadata.packager.pacman]
+depends = ["qt6-base", "qt6-declarative"]
+files = { "../dist/70-thor230.rules" = "/usr/lib/udev/rules.d/70-thor230.rules" }
+
+[package.metadata.packager.appimage]
+linuxdeploy-plugins = { qt = "https://github.com/linuxdeploy/linuxdeploy-plugin-qt/releases/download/continuous/linuxdeploy-plugin-qt-x86_64.AppImage" }

@@ -1,7 +1,11 @@
 # Budowanie thorctl + thor-gui na Linux / Windows / macOS (x86-64 i ARM64).
 # Uruchamia się przy każdym pushu, ręcznie (Actions → Build → Run workflow)
-# oraz przy tagu v* (np. v1.1.0) – wtedy paczki trafiają też do GitHub Release.
-# Windows: paczka .zip (bez instalacji) i instalator -setup.exe (Inno Setup).
+# oraz przy tagu v* (np. v1.3.0) – wtedy paczki trafiają też do GitHub Release.
+#
+# Paczki instalacyjne robi cargo-packager (konfiguracja w thor-gui/Cargo.toml):
+#   Linux   – .deb, .AppImage, pacman (.tar.gz + PKGBUILD) oraz zwykłe .tar.gz z install.sh
+#   Windows – instalator NSIS -setup.exe oraz .zip bez instalacji
+#   macOS   – .dmg oraz .app (spakowane do .zip)
 name: Build
 
 on:
@@ -34,12 +38,15 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { runner: ubuntu-24.04,     arch: x86_64 }
-          - { runner: ubuntu-24.04-arm, arch: aarch64 }
+          - { runner: ubuntu-24.04,     arch: x86_64,  deb_arch: amd64 }
+          - { runner: ubuntu-24.04-arm, arch: aarch64, deb_arch: arm64 }
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-packager
       - name: Qt 6 z repozytorium Ubuntu
         run: |
           sudo apt-get update
@@ -47,9 +54,9 @@ jobs:
             qt6-base-dev qt6-base-dev-tools qt6-declarative-dev qt6-declarative-dev-tools \
             qml6-module-qtquick qml6-module-qtquick-controls qml6-module-qtquick-dialogs \
             qml6-module-qtquick-layouts qml6-module-qtquick-window qml6-module-qtquick-templates \
-            qml6-module-qtqml-workerscript libgl-dev
+            qml6-module-qtqml-workerscript qt6-wayland libgl-dev file
       - run: cargo build --release --locked || cargo build --release
-      - name: Paczka
+      - name: Paczka .tar.gz (bez instalatora, z install.sh)
         run: |
           N=thor230-linux-${{ matrix.arch }}
           mkdir -p $N
@@ -57,10 +64,52 @@ jobs:
           cp dist/70-thor230.rules dist/thor-gui.desktop packaging/linux/install-bin.sh README.md $N/
           mv $N/install-bin.sh $N/install.sh
           tar czf $N.tar.gz $N
+      - name: Narzędzia AppImage
+        # cargo-packager pobiera je sam, ale wtyczkę Qt ma w konfiguracji tylko dla x86-64,
+        # a pobranym plikom nadaje prawa 764, przez które appimagetool odrzuca AppRun.
+        run: |
+          T="$HOME/.cache/.cargo-packager/AppImage"
+          A=${{ matrix.arch }}
+          mkdir -p "$T"
+          get() { curl -fsSL --retry 3 -o "$T/$1" "$2"; }
+          get AppRun-$A https://github.com/tauri-apps/binary-releases/releases/download/apprun-old/AppRun-$A
+          get linuxdeploy-$A.AppImage https://github.com/tauri-apps/binary-releases/releases/download/linuxdeploy/linuxdeploy-$A.AppImage
+          get linuxdeploy-plugin-appimage.AppImage https://github.com/linuxdeploy/linuxdeploy-plugin-appimage/releases/download/continuous/linuxdeploy-plugin-appimage-$A.AppImage
+          get linuxdeploy-plugin-qt.sh https://github.com/linuxdeploy/linuxdeploy-plugin-qt/releases/download/continuous/linuxdeploy-plugin-qt-$A.AppImage
+          chmod 755 "$T"/*
+      - name: cargo-packager (deb, AppImage, pacman)
+        working-directory: thor-gui
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+          QMAKE: /usr/lib/qt6/bin/qmake
+          QML_SOURCES_PATHS: ${{ github.workspace }}/thor-gui/qml
+          EXTRA_PLATFORM_PLUGINS: "libqwayland-egl.so;libqwayland-generic.so"
+        run: cargo packager --release -f deb -f appimage -f pacman
+      - name: Nazwy plików
+        run: |
+          VER=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+          N=thor230-linux-${{ matrix.arch }}
+          P=target/packages
+          mv "$P/thor-gui_${VER}_${{ matrix.deb_arch }}.deb" $N.deb
+          mv "$P/thor-gui_${VER}_${{ matrix.arch }}.AppImage" $N.AppImage
+          mv "$P/thor-gui_${VER}_${{ matrix.arch }}.tar.gz" $N-pacman.tar.gz
+          # PKGBUILD: nazwa pakietu thor230, plik z GitHub Release (albo leżący obok),
+          # do pakietu tylko katalog usr/ (bez dowiązania do archiwum, które makepkg kładzie w $srcdir)
+          URL="https://github.com/${{ github.repository }}/releases/download/v\${pkgver}/$N-pacman.tar.gz"
+          sed -e 's/^pkgname=.*/pkgname=thor230/' \
+              -e "s|^source=.*|source=(\"$N-pacman.tar.gz::$URL\")|" \
+              -e 's|cp -r "${srcdir}"/\* "${pkgdir}"/|cp -r "${srcdir}/usr" "${pkgdir}/"|' \
+              "$P/PKGBUILD" > $N.PKGBUILD
+          cat $N.PKGBUILD
       - uses: actions/upload-artifact@v4
         with:
           name: thor230-linux-${{ matrix.arch }}
-          path: thor230-linux-${{ matrix.arch }}.tar.gz
+          path: |
+            thor230-linux-${{ matrix.arch }}.tar.gz
+            thor230-linux-${{ matrix.arch }}.deb
+            thor230-linux-${{ matrix.arch }}.AppImage
+            thor230-linux-${{ matrix.arch }}-pacman.tar.gz
+            thor230-linux-${{ matrix.arch }}.PKGBUILD
 
   windows:
     needs: test
@@ -68,15 +117,18 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { runner: windows-2025,    arch: x86_64, qt_host: windows,       qt_arch: win64_msvc2022_64,    experimental: false }
+          - { runner: windows-2025,    arch: x86_64, nsis_arch: x64,   vc: x64,   qt_host: windows,       qt_arch: win64_msvc2022_64,    experimental: false }
           # Windows ARM64: natywny Qt dla ARM64 jest nowszy i bywa kapryśny – zadanie eksperymentalne.
-          - { runner: windows-11-arm,  arch: arm64,  qt_host: windows_arm64, qt_arch: win64_msvc2022_arm64, experimental: true }
+          - { runner: windows-11-arm,  arch: arm64,  nsis_arch: arm64, vc: arm64, qt_host: windows_arm64, qt_arch: win64_msvc2022_arm64, experimental: true }
     runs-on: ${{ matrix.runner }}
     continue-on-error: ${{ matrix.experimental }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-packager
       - uses: jurplel/install-qt-action@v4
         with:
           version: ${{ env.QT_VERSION }}
@@ -84,37 +136,36 @@ jobs:
           arch: ${{ matrix.qt_arch }}
           cache: true
       - run: cargo build --release
-      - name: Paczka (windeployqt)
+      - name: Biblioteki Qt (windeployqt → target\qtdeploy)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory target\qtdeploy | Out-Null
+          windeployqt --release --qmldir thor-gui/qml --no-translations --no-system-d3d-compiler `
+            --dir target\qtdeploy target\release\thor-gui.exe
+          if ($LASTEXITCODE -ne 0) { throw "windeployqt: błąd $LASTEXITCODE" }
+      - name: Paczka .zip (bez instalacji)
         shell: pwsh
         run: |
           $N = "thor230-windows-${{ matrix.arch }}"
           New-Item -ItemType Directory $N | Out-Null
-          Copy-Item target/release/thorctl.exe, target/release/thor-gui.exe, README.md $N/
-          windeployqt --release --qmldir thor-gui/qml --no-translations --no-system-d3d-compiler "$N/thor-gui.exe"
+          Copy-Item target\qtdeploy\* $N\ -Recurse
+          Copy-Item target\release\thorctl.exe, target\release\thor-gui.exe, README.md $N\
           Compress-Archive -Path $N -DestinationPath "$N.zip"
-      - name: Instalator (Inno Setup)
+      - name: Instalator (cargo-packager, NSIS)
         shell: pwsh
         run: |
-          $N = "thor230-windows-${{ matrix.arch }}"
-          $vc = if ("${{ matrix.arch }}" -eq "arm64") { "arm64" } else { "x64" }
           # Microsoft Visual C++ Runtime - instalator uruchomi go tylko, gdy w systemie brakuje aktualnej wersji
-          Invoke-WebRequest "https://aka.ms/vs/17/release/vc_redist.$vc.exe" -OutFile "vc_redist.$vc.exe"
-          # najnowszy Inno Setup (obraz runnera może mieć starszy albo żadnego)
-          if (Get-Command choco -ErrorAction SilentlyContinue) {
-            choco upgrade innosetup -y --no-progress
-          }
-          $iscc = Get-ChildItem "C:\Program Files*\Inno Setup*\ISCC.exe" -ErrorAction SilentlyContinue |
-                  Sort-Object FullName -Descending | Select-Object -First 1
-          if (-not $iscc) {
-            Invoke-WebRequest "https://jrsoftware.org/download.php/is.exe" -OutFile innosetup.exe
-            Start-Process innosetup.exe -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /ALLUSERS" -Wait
-            $iscc = Get-ChildItem "C:\Program Files*\Inno Setup*\ISCC.exe" | Sort-Object FullName -Descending | Select-Object -First 1
-          }
-          Write-Host "Inno Setup: $($iscc.FullName)"
+          Invoke-WebRequest "https://aka.ms/vs/17/release/vc_redist.${{ matrix.vc }}.exe" -OutFile "$PWD\vc_redist.exe"
+          $env:THOR230_VCREDIST = "$PWD\vc_redist.exe"
+          # sh z Git for Windows - dla before-each-package-command (na Windows nic nie robi)
+          $env:PATH = "C:\Program Files\Git\bin;$env:PATH"
+          Push-Location thor-gui
+          cargo packager --release -f nsis
+          $code = $LASTEXITCODE
+          Pop-Location
+          if ($code -ne 0) { throw "cargo packager: błąd $code" }
           $ver = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
-          & $iscc.FullName "/DAppVersion=$ver" "/DArch=${{ matrix.arch }}" "/DSourceDir=$PWD\$N" `
-            "/DVCRedist=$PWD\vc_redist.$vc.exe" "/O$PWD" packaging\windows\thor230.iss
-          if ($LASTEXITCODE -ne 0) { throw "ISCC: błąd $LASTEXITCODE" }
+          Move-Item "target\packages\thor-gui_${ver}_${{ matrix.nsis_arch }}-setup.exe" "thor230-windows-${{ matrix.arch }}-setup.exe"
       - uses: actions/upload-artifact@v4
         with:
           name: thor230-windows-${{ matrix.arch }}
@@ -128,37 +179,39 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { runner: macos-15-intel, arch: x86_64, experimental: false }
+          - { runner: macos-15-intel, arch: x86_64, pkg_arch: x64,     experimental: false }
           # macOS ARM64: GitHub bywa bez wolnych maszyn - wtedy wydanie powstaje bez tej paczki
-          - { runner: macos-15,       arch: arm64,  experimental: true }
+          - { runner: macos-15,       arch: arm64,  pkg_arch: aarch64, experimental: true }
     runs-on: ${{ matrix.runner }}
     continue-on-error: ${{ matrix.experimental }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-packager
       - uses: jurplel/install-qt-action@v4
         with:
           version: ${{ env.QT_VERSION }}
           cache: true
       - run: cargo build --release
-      - name: Pakiet .app + .dmg (macdeployqt)
+      - name: cargo-packager (.app + .dmg)
+        # przed .dmg packaging/qt-deploy-hook.sh dokłada Qt (macdeployqt) do "Thor 230.app" i podpisuje go ad-hoc
+        working-directory: thor-gui
+        run: cargo packager --release -f app -f dmg
+      - name: Nazwy plików
         run: |
           VER=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
-          APP="Thor 230.app"
-          mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-          cp target/release/thor-gui target/release/thorctl "$APP/Contents/MacOS/"
-          sed "s/@VERSION@/$VER/g" packaging/macos/Info.plist > "$APP/Contents/Info.plist"
-          macdeployqt "$APP" -qmldir=thor-gui/qml -always-overwrite
-          # podpis ad-hoc (bez konta Apple Developer) – wystarcza, by aplikacja się uruchamiała
-          codesign --force --deep --sign - "$APP"
           N=thor230-macos-${{ matrix.arch }}
-          mkdir dmg && mv "$APP" dmg/ && ln -s /Applications dmg/Applications && cp README.md dmg/
-          hdiutil create -volname "Thor 230" -srcfolder dmg -ov -format UDZO $N.dmg
+          mv "target/packages/Thor 230_${VER}_${{ matrix.pkg_arch }}.dmg" $N.dmg
+          ditto -c -k --keepParent "target/packages/Thor 230.app" $N.app.zip
       - uses: actions/upload-artifact@v4
         with:
           name: thor230-macos-${{ matrix.arch }}
-          path: thor230-macos-${{ matrix.arch }}.dmg
+          path: |
+            thor230-macos-${{ matrix.arch }}.dmg
+            thor230-macos-${{ matrix.arch }}.app.zip
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
